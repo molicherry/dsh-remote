@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>DSH Mobile · 最近会话与设备工作区</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, "Microsoft YaHei UI", sans-serif;
+      --ink: #172238;
+      --muted: #56667c;
+      --page: #f4f6fa;
+      --paper: #fff;
+      --line: #dce4ee;
+      --accent: #2458a6;
+      --accent-ink: #fff;
+      --selected: #e8f0fc;
+      --green: #176047;
+      --green-bg: #e2f3ea;
+      --orange: #9a4a06;
+      --orange-bg: #fff0da;
+      --red: #a52c40;
+      --red-bg: #fce9ed;
+      --touch: 48px;
+      --radius: 12px;
+      --content: 820px;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-r: env(safe-area-inset-right, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+      --safe-l: env(safe-area-inset-left, 0px);
+    }
+    .app[data-theme="dark"] {
+      color-scheme: dark;
+      --ink: #edf3fc;
+      --muted: #b5c3d7;
+      --page: #192334;
+      --paper: #222f43;
+      --line: #40506a;
+      --accent: #a9c7ff;
+      --accent-ink: #132238;
+      --selected: #334867;
+      --green: #a4e0c3;
+      --green-bg: #23483f;
+      --orange: #ffd199;
+      --orange-bg: #543c25;
+      --red: #ffb1b6;
+      --red-bg: #562e3a;
+    }
+
+    /* Page layout and shared controls */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body { line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; touch-action: manipulation; }
+    button:disabled { cursor: default; opacity: .55; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+    .primary:focus-visible, .reconnect.urgent:focus-visible, .chat-edit [data-action=send]:not(:disabled):focus-visible {
+      outline-color: var(--accent-ink); outline-offset: -4px;
+    }
+    .destructive:focus-visible { outline-color: var(--paper); outline-offset: -4px; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2 { font-size: 1.125rem; line-height: 1.25; font-weight: 650; }
+    h3 { font-size: 1rem; }
+    [hidden] { display: none !important; }
+    .muted { font-size: .85rem; color: var(--muted); }
+    .meta-item { display: inline-block; max-width: 100%; }
+    .app {
+      height: var(--app-h, 100dvh); display: flex; flex-direction: column; overflow: hidden;
+      color: var(--ink); background: var(--page);
+    }
+    .main, .profile-scroll {
+      flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
+      padding: 12px max(13px,var(--safe-r)) max(18px,var(--safe-b)) max(13px,var(--safe-l));
+    }
+    .main > *, .profile-scroll > * { max-width: var(--content); margin-inline: auto; }
+    .main:focus { outline: none; }
+    .btn, .chip, .sheet-action, .create-btn {
+      min-height: var(--touch); padding: 8px 13px; border: 1px solid var(--line);
+      border-radius: var(--radius); background: var(--paper); font-weight: 570;
+    }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+    .icon-btn, .plugin-shortcut {
+      display: inline-flex; align-items: center; justify-content: center; flex: none;
+      min-width: var(--touch); min-height: var(--touch); padding: 8px; border: 0; background: transparent;
+    }
+    .icon-btn { width: var(--touch); }
+    .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 650; }
+    .danger { color: var(--red); }
+    .chip { border-radius: 999px; white-space: nowrap; }
+    .chip[aria-pressed="true"] { color: var(--accent); background: var(--selected); border-color: var(--accent); }
+    svg.icon { width: 20px; height: 20px; flex: none; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch); padding: 4px 6px; border: 0; color: var(--muted); background: transparent; }
+    .switch-track { position: relative; flex: none; width: 36px; height: 22px; border-radius: 99px; background: var(--muted); }
+    .switch-track::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--paper); transition: transform .15s; }
+    .switch[aria-checked="true"] .switch-track { background: var(--accent); }
+    .switch[aria-checked="true"] .switch-track::after { background: var(--accent-ink); transform: translateX(14px); }
+
+    /* Shared header and navigation */
+    .top, .profile-header {
+      flex: none; padding: var(--safe-t) max(8px,var(--safe-r)) 0 max(8px,var(--safe-l));
+      background: var(--paper); border-bottom: 1px solid var(--line); z-index: 1;
+    }
+    .title-line {
+      display: flex; align-items: center; gap: 4px; max-width: var(--content);
+      min-height: 55px; margin-inline: auto;
+    }
+    .title-line h1 { flex: 1; min-width: 0; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+    .title-line h1:first-child { padding-inline-start: 8px; }
+    .title-actions { display: flex; align-items: center; gap: 4px; }
+    .top .icon-btn.primary { position: relative; isolation: isolate; background: transparent; color: var(--accent-ink); }
+    .top .icon-btn.primary::before {
+      content: ""; position: absolute; inset: 6px; z-index: -1;
+      border-radius: 10px; background: var(--accent); transition: transform .12s, opacity .12s;
+    }
+    .top .icon-btn.primary:active::before { opacity: .88; transform: scale(.95); }
+    .top .icon-btn.primary:focus-visible { outline-color: var(--accent); outline-offset: -2px; }
+    .plugin-shortcut { gap: 4px; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+    .subtitle { max-width: var(--content); margin-inline: auto; padding: 0 8px 5px; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+    .large-toolbar .title-line { flex-wrap: wrap; row-gap: 0; }
+    .large-toolbar .title-line h1 { order: -1; flex: 0 0 100%; padding: 4px 8px 0; }
+    .large-toolbar .title-actions { margin-inline-start: auto; }
+    .nav {
+      flex: none; display: grid; grid-template-columns: repeat(2,minmax(0,150px)); justify-content: center; gap: 8px;
+      padding: 5px max(12px,var(--safe-r)) max(6px,var(--safe-b)) max(12px,var(--safe-l));
+      background: var(--paper); border-top: 1px solid var(--line);
+    }
+    .nav button { display: grid; place-content: center; justify-items: center; gap: 2px; min-height: 50px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font-size: .78rem; }
+    .nav button[aria-current] { background: var(--selected); color: var(--accent); font-weight: 650; }
+
+    /* Recent sessions, devices and workspaces */
+    .recent-list, .device-card, .workspace-block, .plugin-list, .settings-card, .local-panel, .session-info {
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper);
+    }
+    .recent-list, .device-card, .workspace-block, .plugin-list { overflow: hidden; }
+    .summary-line, .device-count { margin-block-end: 10px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+    .recent-row, .session-main, .device-open {
+      display: grid; grid-template-columns: minmax(0,1fr) fit-content(42%); align-items: start; gap: 4px 10px;
+      width: 100%; min-height: 76px; padding: 14px; border: 0; background: transparent; text-align: start;
+    }
+    .recent-row + .recent-row, .session-line { border-top: 1px solid var(--line); }
+    .recent-row:active, .session-main:active, .device-open:active, .session-line[data-pressed="true"] { background: var(--selected); }
+    .recent-title, .session-main strong {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      overflow-wrap: anywhere; font-size: 1rem; line-height: 1.3;
+    }
+    .recent-meta, .recent-summary, .session-main .muted, .device-open .muted {
+      grid-column: 1 / -1; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere;
+    }
+    .recent-summary { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status {
+      justify-self: end; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
+      padding: 3px 8px; border-radius: 999px; background: var(--page); color: var(--muted);
+      font-size: .76rem; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere;
+    }
+    .status.running { color: var(--accent-ink); background: var(--accent); }
+    .status.running::before, .status.idle::before, .status.online::before, .status.offline::before {
+      content: ""; flex: none; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%;
+    }
+    .status.running::before, .status.online::before { background: currentColor; }
+    .status.online { background: var(--green-bg); color: var(--green); }
+    .status.offline { background: var(--page); color: var(--muted); }
+    .status.attention, .status.question { background: var(--orange-bg); color: var(--orange); }
+    .status.waiting { background: var(--orange); color: var(--orange-bg); }
+    .status.failed, .status.error, .status.denied { color: var(--red); box-shadow: inset 0 0 0 1px currentColor; }
+    .device-card, .workspace-block { margin-block-end: 10px; }
+    .device-open strong { font-size: 1rem; overflow-wrap: anywhere; }
+    .device-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 8px; }
+    .reconnect.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+    .reconnect.urgent { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+    .device-card > .btn { display: flex; width: calc(100% - 24px); margin: 0 12px 10px; }
+    .directory-panel {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px; padding-inline-start: 4px; color: var(--muted); font-size: .85rem;
+    }
+    .directory-copy { min-width: 0; overflow-wrap: anywhere; }
+    .directory-copy time { white-space: normal; }
+    .open-site-wide { display: flex; width: 100%; margin-top: 12px; }
+    .workspace-toggle {
+      display: flex; width: 100%; min-height: 52px; align-items: center; gap: 10px;
+      padding: 10px 13px; border: 0; background: transparent; text-align: start;
+    }
+    .workspace-toggle strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .workspace-toggle .icon { order: 1; color: var(--muted); transition: transform .16s; }
+    .workspace-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
+    .session-line { display: grid; grid-template-columns: minmax(0,1fr) var(--touch); align-items: center; }
+    .session-main { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    .session-more { min-height: var(--touch); min-width: var(--touch); border: 0; background: transparent; color: var(--muted); }
+    .large-toolbar ~ .main .session-main { grid-template-columns: minmax(0,1fr); }
+    .large-toolbar ~ .main .session-main .status { justify-self: start; }
+    .workspace-empty { padding: 12px; color: var(--muted); }
+    .create-btn { margin: 3px 10px 10px; border-style: dashed; color: var(--accent); }
+    .plugin-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+    }
+    .plugin-item + .plugin-item { border-top: 1px solid var(--line); }
+    .plugin-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .plugin-copy > * { display: block; }
+    .plugin-copy .muted { margin-top: 2px; }
+    .plugin-switch { flex: none; justify-content: center; min-width: var(--touch); }
+    .main > .btn + :is(.plugin-list, .session-info) { margin-top: 12px; }
+    .notice, .origin-banner, #feedback { border-radius: var(--radius); padding: 10px 14px; overflow-wrap: anywhere; }
+    .notice, .origin-banner { margin-bottom: 10px; background: var(--selected); }
+    .origin-banner { font-size: .85rem; color: var(--muted); }
+    .notice.warning { color: var(--orange); background: var(--orange-bg); }
+    .notice.error { color: var(--red); background: var(--red-bg); }
+    #feedback { align-self: center; flex: none; max-width: min(var(--content),calc(100% - 24px)); max-height: 28%; overflow: auto; margin: 4px 0 6px; background: var(--ink); color: var(--paper); }
+    .empty { padding: 26px 16px; border-radius: var(--radius); border: 1px dashed var(--line); background: var(--paper); text-align: center; }
+    .empty p { margin: 6px 0 12px; color: var(--muted); }
+    .capabilities { display: grid; gap: 6px; padding: 12px; background: var(--paper); border-radius: var(--radius); }
+    .capabilities div { display: flex; justify-content: space-between; gap: 12px; }
+    .capabilities dd { margin: 0; color: var(--muted); }
+    .site-context { margin-bottom: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .site-context + h2 { margin-bottom: 6px; }
+
+    /* Forms, dialog sheets and native disclosure elements */
+    .local-panel, .settings-card, .session-info { padding: 14px; margin-bottom: 12px; overflow-wrap: anywhere; }
+    .local-panel, .settings-card { display: grid; gap: 12px; }
+    .local-panel > *, .sheet-field > * { min-width: 0; }
+    .setting-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .setting-field legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+    .setting-field + .setting-field { margin-top: 16px; }
+    .segmented {
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 2px;
+      padding: 3px; background: var(--page); border-radius: var(--radius);
+    }
+    .segment {
+      min-height: var(--touch); padding: 4px; border: 1px solid transparent; border-radius: 9px;
+      background: transparent; color: var(--muted); overflow-wrap: anywhere;
+    }
+    .segment[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--paper); font-weight: 650; }
+    .setting-row {
+      width: 100%; gap: 12px; justify-content: space-between; margin: 8px 0 16px; padding-inline: 0;
+      color: var(--ink); font-weight: 600;
+    }
+    .action-group { overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+    .action-row {
+      display: flex; width: 100%; min-height: 54px; align-items: center; gap: 12px;
+      padding: 10px 14px; border: 0; background: transparent; text-align: start; overflow-wrap: anywhere;
+    }
+    .action-row + .action-row { border-top: 1px solid var(--line); }
+    .action-row .icon { color: var(--muted); }
+    .action-row.danger .icon { color: inherit; }
+    .action-row:active { background: var(--selected); }
+    .confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .confirm-actions .btn { flex: 1 1 6rem; }
+    .destructive { border-color: var(--red); background: var(--red); color: var(--paper); font-weight: 650; }
+    .profile-page { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--page); }
+    .profile-scroll > .local-panel { margin-inline: auto; }
+    .sheet-field { display: grid; gap: 5px; margin: 10px 0; font-size: .9rem; color: var(--muted); }
+    .sheet-field input, .sheet-field select {
+      width: 100%; min-height: var(--touch); border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 10px; color: var(--ink); background: var(--paper); font-size: 1rem;
+    }
+    .directory-fields { border-top: 1px solid var(--line); }
+    .directory-fields label:has(input[type=checkbox]) { min-height: var(--touch); display: flex; align-items: center; gap: 8px; }
+    .directory-fields input[type=checkbox] { width: 20px; min-height: 20px; accent-color: var(--accent); }
+    summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      min-height: var(--touch); list-style: none; cursor: pointer; font-weight: 600;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary .icon { color: var(--muted); margin-inline-start: auto; transition: transform .16s; }
+    details[open] > summary .icon { transform: rotate(90deg); }
+    .session-info dl, .saved-connection { margin: 0; }
+    .session-info dt, .local-panel dt { font-size: .85rem; color: var(--muted); }
+    .session-info dd, .local-panel dd { margin: 3px 0 8px; overflow-wrap: anywhere; }
+    .field-error { color: var(--red); }
+    .backdrop { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 5; background: #101c324f; }
+    .sheet {
+      width: min(100%,620px); max-height: 90%; overflow: auto; overscroll-behavior: contain;
+      border-radius: 20px 20px 0 0; padding: 0 max(15px,var(--safe-r)) max(15px,var(--safe-b)) max(15px,var(--safe-l)); background: var(--paper);
+    }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--touch); margin-bottom: 8px; }
+    .sheet-close { font-size: 1.55rem; font-weight: 400; line-height: 1; color: var(--muted); }
+    .backdrop:not(.chat-drawer) .sheet-head { position: relative; padding-top: 12px; touch-action: none; }
+    .backdrop:not(.chat-drawer) .sheet-head::before { content: ""; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: var(--muted); opacity: .55; }
+    .sheet-context { margin-bottom: 8px; color: var(--muted); }
+    .sheet-action { display: block; width: 100%; margin: 6px 0 0; text-align: start; overflow-wrap: anywhere; }
+    .local-panel .sheet-action { margin: 0; text-align: center; }
+    .sheet-action.primary { text-align: center; }
+    @media (max-width: 359px) { .chip { padding-inline: 8px; } }
+    @media (max-height: 280px) { .subtitle, .origin-banner { display: none; } }
+    .app[data-glass="on"] { background: radial-gradient(ellipse at 5% 5%,#8dbaff52,transparent 62%), var(--page); }
+    @supports (background: color-mix(in srgb,white,transparent)) {
+      .app[data-glass="on"] :is(.top,.profile-header,.nav,.recent-list,.device-card,.workspace-block,.sheet) {
+        background: color-mix(in srgb,var(--paper) 86%,transparent); backdrop-filter: blur(14px);
+      }
+    }
+    @media (forced-colors: active) {
+      .status.running::before { forced-color-adjust: none; background: ButtonText; }
+      .top .icon-btn.primary::before, .switch-track { border: 1px solid ButtonText; }
+      .switch-track::after { forced-color-adjust: none; background: ButtonText; }
+    }
+    @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+      .app[data-glass="on"] { background: var(--page); }
+      .app[data-glass="on"] :is(.top,.profile-header,.nav,.recent-list,.device-card,.workspace-block,.sheet) { background: var(--paper); backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+    /* Original-site session demonstration */
+    .approval {
+      padding: 14px; border: 1px solid var(--orange); border-radius: var(--radius);
+      background: var(--orange-bg); color: var(--orange);
+    }
+    .approval .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .top:has(.chat-heading){padding:var(--safe-t) max(6px,var(--safe-r)) 0 max(6px,var(--safe-l))}
+    .chat-heading,.chat-nav,.chat-tool-list{max-width:820px;margin:auto;display:flex;align-items:center;gap:4px}
+    .chat-heading{min-height:52px}
+    .chat-heading h1{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.125rem}
+    .chat-icon{flex:none;width:48px;min-width:48px;min-height:48px;padding:0;border:0;display:inline-grid;place-items:center;background:transparent}
+    .chat-nav{padding-bottom:4px}
+    .chat-nav [role=tablist]{min-width:0;flex:1;display:flex;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
+    .chat-tab,.chat-tools{flex:none;min-width:48px;min-height:48px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--muted)}
+    .chat-tab[aria-selected=true],.chat-tools[aria-expanded=true]{background:var(--selected);color:var(--accent);font-weight:650}
+    .chat-tools,.chat-pill-face{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+    .chat-tools .icon,.chat-model .icon{width:15px;height:15px;transform:rotate(90deg)}
+    .chat-tools[aria-expanded=true] .icon{transform:rotate(-90deg)}
+    .chat-tool-list{flex-wrap:wrap;max-height:max(48px,22vh);overflow:auto;padding:0 4px 4px}
+    .chat-pill{display:inline-grid;place-items:center;min-height:48px;min-width:48px;max-width:100%;padding:0;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:.875rem;font-weight:600}
+    .chat-pill-face{min-width:0;max-width:100%;padding:4px 10px;border-radius:999px;background:var(--page);overflow-wrap:anywhere}
+    .chat-pill:active .chat-pill-face{color:var(--accent);background:var(--selected)}
+
+    #chat-content{min-width:0}
+    .message{margin:0 0 18px;min-width:0;overflow-wrap:anywhere;line-height:1.55}
+    .message.user{width:fit-content;max-width:calc(100% - 28px);margin-inline-start:auto;padding:10px 14px;border-radius:18px 18px 4px 18px;background:var(--selected)}
+    .message.assistant{width:100%;padding:2px 4px;background:transparent;border:0}
+    .message .role{display:block;margin-bottom:4px;color:var(--muted);font-size:.8rem;font-weight:650}
+    .message p{margin:0;white-space:pre-wrap}
+    .message pre{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;margin:10px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font: .875rem/1.55 ui-monospace,monospace;white-space:pre}
+    .chat-panel{padding:14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+    .chat-panel p{margin:.4em 0 0;white-space:pre-wrap}
+    .chat-panel code{display:block;margin-top:8px}
+
+    .chat-drawer{align-items:stretch}
+    .chat-drawer.left{justify-content:flex-start}
+    .chat-drawer.right{justify-content:flex-end}
+    .chat-drawer .sheet{width:min(88%,390px);height:100%;max-height:100%;border-radius:0}
+    .chat-drawer h3,.chat-files h2{margin:14px 0 4px;font-size:.875rem;font-weight:650;color:var(--muted);overflow-wrap:anywhere}
+    .chat-session-row,.chat-file-row{display:block;width:100%;min-height:48px;margin:0;padding:8px 12px;text-align:start;border:0;border-radius:8px;background:transparent;overflow-wrap:anywhere}
+    .chat-session-row{border-inline-start:3px solid transparent}
+    .chat-session-row[aria-current=page]{border-inline-start-color:var(--accent);background:var(--selected);color:var(--accent);font-weight:650}
+    .chat-workspace{margin:6px 0 16px;color:var(--ink);overflow-wrap:anywhere}
+    .chat-file-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline:2px;border-radius:0}
+    .chat-file-row+.chat-file-row{border-top:1px solid var(--line)}
+    .chat-file-row .icon{flex:none;width:16px;height:16px;color:var(--muted)}
+    .chat-session-row:active,.chat-file-row:active{background:var(--selected)}
+
+    #composer{flex:none;background:var(--paper);border-top:1px solid var(--line)}
+    .chat-composer{position:relative;max-width:820px;margin:auto;padding:8px max(10px,var(--safe-r)) max(8px,var(--safe-b)) max(10px,var(--safe-l))}
+    .chat-edit{min-width:0;padding:8px 10px 10px;background:var(--paper);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s}
+    .chat-edit:has(textarea:focus-visible){border-color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+    .chat-edit textarea{display:block;width:100%;min-height:48px;max-height:104px;padding:5px 6px;resize:none;color:var(--ink);background:transparent;border:0;border-radius:8px;font:inherit;font-size:1rem}
+    .chat-edit textarea:focus-visible{outline:none}
+    .chat-edit textarea::placeholder{color:var(--muted);opacity:1}
+    .chat-edit .actions,.chat-edit .right{display:flex;align-items:center;gap:6px}
+    .chat-edit .actions{margin:4px 0 0}
+    .chat-edit .right{margin-inline-start:auto}
+    .chat-edit [data-action=send]{border-radius:14px;background:var(--accent);color:var(--accent-ink)}
+    .chat-edit [data-action=send]:disabled{color:var(--muted);background:var(--page)}
+    .chat-edit [data-action=stop]{border-radius:14px;color:var(--red);background:var(--red-bg)}
+    .chat-edit [data-action=stop] .icon{width:26px;height:26px}
+    .chat-attachment{display:flex;align-items:center;gap:5px;color:var(--muted)}
+    .chat-attachment span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .chat-choices{position:absolute;bottom:100%;left:8px;right:8px;padding:4px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #101c321a;max-height:min(34vh,240px);overflow:auto;z-index:2}
+    .chat-choices .sheet-action{margin:0;padding:8px 10px;border:0;border-radius:8px}
+    .chat-choices .sheet-action:active{background:var(--selected)}
+    .chat-choices>.btn:last-child{width:100%;margin-top:2px;border:0;border-top:1px solid var(--line);border-radius:0 0 8px 8px;background:transparent;color:var(--muted);font-size:.85rem}
+    @media(max-height:340px){
+      .app:has(.chat-composer:focus-within) .chat-nav,.app:has(.chat-composer:focus-within) .chat-tool-list{display:none}
+      .chat-composer{padding:4px max(4px,var(--safe-r)) max(4px,var(--safe-b)) max(4px,var(--safe-l))}
+      .chat-choices:not([hidden]){position:static;min-width:0;max-height:min(54vh,110px);padding:2px;margin:0;box-shadow:none}
+      .chat-choices .sheet-action{padding:6px;font-size:.875rem}
+      .chat-composer:has(.chat-choices:not([hidden])){display:grid;grid-template-columns:minmax(158px,1.25fr) minmax(0,1fr);align-items:end;gap:4px}
+      .chat-composer:has(.chat-choices:not([hidden])) .chat-model{display:none}
+      .chat-edit{padding:2px 4px 4px;border-radius:12px}
+      .chat-edit textarea{height:48px;min-height:48px}
+      .chat-edit .actions,.chat-edit .right{gap:2px}
+      .chat-edit .actions{margin:0}
+    }
+    @media(max-height:175px){
+      .app:has(.chat-composer:focus-within) .top:has(.chat-heading){display:none}
+      .app:has(.chat-composer:focus-within) #main{padding-block:0}
+      .chat-composer{padding-block:1px max(1px,var(--safe-b))}
+      .chat-edit{padding-block:1px}
+    }
+    @media(max-height:260px){
+      .app:has(.chat-attachment):has(.chat-composer:focus-within) .top:has(.chat-heading){display:none}
+      .app:has(.chat-attachment):has(.chat-composer:focus-within) #main{padding-block:0}
+    }
+    @media(min-width:520px) and (max-height:260px){
+      .chat-edit:has(.chat-attachment){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:center;column-gap:4px}
+      .chat-edit:has(.chat-attachment) textarea{grid-column:1;grid-row:1}
+      .chat-edit:has(.chat-attachment) .chat-attachment{grid-column:2;grid-row:1;min-width:0}
+      .chat-edit:has(.chat-attachment) .actions{grid-column:1/-1}
+    }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top" id="top"></header>
+  <main class="main" id="main" tabindex="-1" aria-labelledby="page-title"></main>
+  <div id="feedback" role="status" aria-live="polite" hidden></div>
+  <div id="composer" hidden></div>
+  <nav class="nav" id="nav" aria-label="主导航"></nav>
+  <div id="layer"></div>
+</div>
+<script>
+(()=>{
+  const top=document.getElementById('top'),main=document.getElementById('main'),nav=document.getElementById('nav'),composer=document.getElementById('composer'),layer=document.getElementById('layer'),app=document.getElementById('app');
+  const devices=[
+    {id:'office',signInMethod:'link',name:'办公室 Windows',address:'http://100.64.0.8:19388/',version:'0.2.3-alpha.2',recentEnabled:true,capabilities:{site:'ready',summary:'ready',catalog:'ready',plugins:'ready'},account:'owner · 工作账号',status:'online',observedAt:Date.now(),workspaces:[{id:'orders',name:'电商后台',path:'D:\\projects\\orders'},{id:'docs',name:'部署文档',path:'D:\\projects\\docs'},{id:'components',name:'公共组件',path:'D:\\projects\\components'}],plugins:[{name:'代码审阅',pkg:'example.dsh.review',version:'1.4.0',state:'运行中'},{name:'会话管理',pkg:'example.dsh.session-actions',version:'0.8.2',state:'已启用'}]},
+    {id:'server',signInMethod:'cookie',name:'开发服务器',address:'https://build.example.test/dsh/',version:'0.2.3-alpha.2',recentEnabled:true,capabilities:{site:'ready',summary:'ready',catalog:'ready',plugins:'ready'},account:'builder · 构建账号',status:'online',observedAt:Date.now()-60000,workspaces:[{id:'web',name:'Web 控制台',path:'/srv/web-console'}],plugins:[{name:'构建日志',pkg:'example.dsh.deploy',version:'2.1.0',state:'运行中'}]},
+    {id:'home',name:'家里 NAS',address:'https://nas.example.test/',version:'0.2.2-rc.5',recentEnabled:true,capabilities:{site:'ready',summary:'ready',catalog:'ready',plugins:'unknown'},account:'owner · 个人账号',status:'offline',observedAt:Date.now()-45*60000,workspaces:[{id:'docs',name:'部署文档',path:'/share/docs'}],plugins:[]}
+  ].map(d=>({...d,apiConfigured:true}));
+  const sessions=[
+    {id:'orders',device:'office',workspace:'orders',title:'修复订单列表为空',status:'running',time:'12:48',order:50,summary:'正在补充默认筛选与无匹配结果的测试',messages:[{role:'你',text:'修复默认筛选导致订单列表为空的问题。'},{role:'DSH',text:'已调整默认筛选值，正在补充相关测试。',code:'const visibleOrders = orders.filter(order => matchesFilters(order, activeFilters));'}]},
+    {id:'approval',device:'office',workspace:'orders',title:'更新发货校验',status:'waiting',time:'12:40',order:40,summary:'等待批准运行发货模块测试',messages:[{role:'你',text:'检查批量发货规则，跑一下单元测试。'},{role:'DSH',text:'规则核对完成。下一步需要运行发货模块的测试。'}]},
+    {id:'build',device:'server',workspace:'web',title:'生成预览构建',status:'running',time:'12:42',order:45,summary:'依赖检查通过，正在生成预览构建',messages:[{role:'你',text:'构建一个可供预览的控制台版本。'},{role:'DSH',text:'依赖检查通过，正在生成预览构建。'}]},
+    {id:'legacy',device:'server',workspace:null,title:'核对旧版导出格式',status:'failed',time:'昨天',order:20,summary:'旧版导出参数不兼容',messages:[{role:'你',text:'核对旧版导出格式。'},{role:'DSH',text:'发现旧版导出参数不兼容。'}]},
+    {id:'notes',device:'home',workspace:'docs',title:'整理部署笔记',status:'idle',time:'14:20',order:10,summary:'已汇总部署步骤和检查项',messages:[{role:'你',text:'整理当前服务的部署步骤。'},{role:'DSH',text:'已汇总部署步骤和检查项。'}]}
+  ];
+  const meta={running:{label:'运行中',en:'Running',active:true},waiting:{label:'待审批',en:'Approval needed',active:true},question:{label:'待回答',en:'Answer needed',active:true},done:{label:'已完成',en:'Completed'},failed:{label:'失败',en:'Failed'},error:{label:'失败',en:'Failed'},stopped:{label:'已停止',en:'Stopped'},denied:{label:'已拒绝',en:'Declined'},idle:{label:'空闲',en:'Idle'}};
+  const state = { page:'recent', activeOnly:false, deviceId:'', expanded:{}, session:null,
+    pluginDevice:'', siteTarget:null, sheet:null, toast:'', drafts:{}, recentOrder:null };
+  const historyStack = [];
+  const prefsKey = 'dsh-mobile-v2-devices';
+  let removedSamples=[];
+  const pendingGroup = '__pending__', ungrouped = '__ungrouped__';
+  // Only the simulated DSH site consumes these contributions. The phone menu never enumerates them.
+  const siteFixtures = {
+    office: { rowMenu:'direct', actions:[{id:'delete',pkg:'example.dsh.session-actions',zh:'删除会话',en:'Delete session'}] },
+    server: { rowMenu:'list', actions:[] },
+    home: { rowMenu:'list', actions:[] }
+  };
+  let settings={theme:'system',glass:false,recentLimit:20,language:'zh'};
+  try{const saved=JSON.parse(localStorage.getItem('dsh-mobile-v2-settings'));if(['system','light','dark'].includes(saved?.theme))settings.theme=saved.theme;if(typeof saved?.glass==='boolean')settings.glass=saved.glass;if([10,20,50].includes(saved?.recentLimit))settings.recentLimit=saved.recentLimit;if(['zh','en'].includes(saved?.language))settings.language=saved.language}catch{}
+  const _=(zh,en)=>settings.language==='en'?en:zh;
+  const byDevice=id=>devices.find(d=>d.id===id),bySession=(device,id)=>sessions.find(s=>s.device===device&&s.id===id);
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const metaParts=parts=>parts.filter(Boolean).map((p,i,a)=>'<span class="meta-item">'+p+(i<a.length-1?'\u00a0·':'')+'</span>').join(' ');
+  const paths={recent:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',devices:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a8 8 0 0 0-1.7-1L14.5 3h-5L9 6a8 8 0 0 0-1.7 1L5 6.1 3 9.5 5 11a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a8 8 0 0 0 1.7 1l.5 3.1h5l.4-3a8 8 0 0 0 1.7-1l2.3 1 2-3.5-2-1.5a7 7 0 0 0 .1-1Z"/>',add:'<path d="M12 5v14M5 12h14"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 12-1l2 5M4 12l2 5a7 7 0 0 0 12-1"/>',back:'<path d="m15 18-6-6 6-6"/>',more:'<circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/>',chevron:'<path d="m9 18 6-6-6-6"/>',folder:'<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',plugin:'<path d="M5 5h4a2.5 2.5 0 1 1 5 0h3a1 1 0 0 1 1 1v3a2.5 2.5 0 1 1 0 5v4a1 1 0 0 1-1 1h-4a2.5 2.5 0 1 0-5 0H5a1 1 0 0 1-1-1v-4a2.5 2.5 0 1 0 0-5V6a1 1 0 0 1 1-1Z"/>',attach:'<path d="m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.6l-9 9a2 2 0 0 1-2.9-2.8l8.4-8.4"/>'};
+  const icon=n=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+paths[n]+'</svg>';
+  const btn=(action,label,cls='btn',attrs='')=>'<button type="button" class="'+cls+'" data-action="'+action+'" '+attrs+'>'+label+'</button>';
+  const statusLabel=status=>_(meta[status]?.label||'状态未知',meta[status]?.en||'Unknown');
+  const badge=(status,label=statusLabel(status),id='')=>'<span class="status '+status+'"'+(id?' id="'+esc(id)+'"':'')+'>'+esc(label)+'</span>';
+  function locked(d) {
+    return !!d && ['expired', 'revoked', 'signed-out', 'account-changed'].includes(d.status);
+  }
+  function has(d, capability) {
+    return !!d && !locked(d) && d.capabilities?.[capability] === 'ready';
+  }
+  function readable(s) {
+    const d = s && byDevice(s.device);
+    return has(d, 'summary') && ['online', 'offline'].includes(d.status) && s.visible !== false;
+  }
+  function liveActive(s) {
+    return readable(s) && byDevice(s.device).status === 'online' && !!meta[s.status]?.active;
+  }
+  function workspace(d, id) {
+    if (has(d, 'catalog')) {
+      if (id === null || id === ungrouped) return {id:ungrouped, name:_('未分组','Ungrouped')};
+      const known = d.workspaces.find(w => w.id === id);
+      if (known) return known;
+    }
+    return {id:pendingGroup, name:_('工作区待确认','Workspace unconfirmed')};
+  }
+  function newProfile(id, name, address, signInMethod) {
+    return {id, name, address, signInMethod, added:true, apiConfigured:false, version:'', account:'', recentEnabled:true, status:'unverified',
+      capabilities:{site:'unknown', summary:'unknown', catalog:'unknown', plugins:'unknown'},
+      workspaces:[], plugins:[]};
+  }
+  function replaceConnection(previous, name, address, signInMethod) {
+    const next = newProfile(previous.id, name, address, signInMethod);
+    next.recentEnabled = previous.recentEnabled;
+    devices[devices.indexOf(previous)] = next;
+    // These rows, drafts and sample website actions belong to the previous sign-in.
+    for (let i = sessions.length - 1; i >= 0; i--) {
+      if (sessions[i].device === next.id) sessions.splice(i, 1);
+    }
+    for (const key of Object.keys(state.drafts)) {
+      if (key.startsWith(next.id + ':')) delete state.drafts[key];
+    }
+    delete siteFixtures[next.id];
+    state.expanded[next.id] = new Set();
+    return next;
+  }
+  function restoreDevices() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(prefsKey)) || {}; } catch { saved = {}; }
+    removedSamples=Array.isArray(saved.removedSamples)?saved.removedSamples.filter(id=>['office','server','home'].includes(id)):[];
+    for(const id of removedSamples){const index=devices.findIndex(d=>d.id===id);if(index>=0)devices.splice(index,1)}
+    for (const record of Array.isArray(saved.profiles) ? saved.profiles : []) {
+      if (!record || typeof record.id !== 'string' || typeof record.name !== 'string') continue;
+      const entry = parseEntry(record.address);
+      if (!entry) continue;
+      const existing = byDevice(record.id);
+      const method = ['link','cookie'].includes(record.signInMethod) ? record.signInMethod : undefined;
+      if (!existing) {
+        if (record.id.startsWith('added-')) devices.push(newProfile(record.id, record.name, entry.address, method));
+      } else if (!existing.added) {
+        if (record.customConnection || existing.address !== entry.address) {
+          replaceConnection(existing, record.name, entry.address, method);
+        } else {
+          existing.name = record.name;
+          existing.renamed = true;
+        }
+      }
+      const restored=byDevice(record.id), base=parseEntry(record.apiUrl);
+      if(restored&&typeof record.apiConfigured==='boolean'){
+        restored.apiConfigured=record.apiConfigured;
+        if(base&&new URL(base.address).origin===new URL(restored.address).origin)restored.apiUrl=base.address;
+      }
+    }
+    for (const d of devices) {
+      const pref = saved.preferences?.[d.id];
+      d.recentEnabled = pref?.recentEnabled !== false;
+      const latest = sessions.filter(s => s.device === d.id && readable(s)).sort((a,b) => b.order-a.order)[0];
+      const initial = latest ? [workspace(d,latest.workspace).id] : [];
+      state.expanded[d.id] = new Set(Array.isArray(pref?.expanded) ? pref.expanded : initial);
+    }
+  }
+  function saveDevices() {
+    const profiles = devices.filter(d => d.added || d.renamed).map(d => ({
+      id:d.id, name:d.name, address:d.address, signInMethod:d.signInMethod, customConnection:!!d.added,
+      apiConfigured:!!d.apiConfigured,apiUrl:d.apiUrl
+    }));
+    const preferences = Object.fromEntries(devices.map(d => [d.id, {recentEnabled:d.recentEnabled, expanded:[...(state.expanded[d.id] || [])]}]));
+    try { localStorage.setItem(prefsKey, JSON.stringify({profiles,preferences,removedSamples})); } catch {}
+  }
+  function parseEntry(raw) {
+    if (typeof raw !== 'string') return null;
+    try {
+      const url = new URL(raw.trim());
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+      // HTTP for explicitly entered local IPv4 and IPv6 addresses, including private overlay networks.
+      if (url.protocol === 'http:' && !isPrivateHost(url.hostname)) return null;
+      return {address:url.origin+url.pathname, host:url.host, launchUrl:raw.trim()};
+    } catch { return null; }
+  }
+  function isPrivateHost(host) {
+    if (host === 'localhost' || host === '[::1]') return true;
+    if (host.startsWith('[')) return /^\[(?:f[cd][\da-f]{2}:|fe[89ab][\da-f]:)/i.test(host);
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+    const [a,b] = host.split('.').map(Number);
+    return a===10 || a===127 || (a===172 && b>=16 && b<=31) || (a===192 && b===168) ||
+      (a===100 && b>=64 && b<=127) || (a===169 && b===254);
+  }
+  restoreDevices();
+  const targetAttrs = s => 'data-device="'+esc(s.device)+'" data-id="'+esc(s.id)+'"';
+  const sessionKey = s => JSON.stringify([s.device,s.id]);
+  function title(label,lead='',actions='',mode=''){return '<div class="title-line '+mode+'">'+lead+'<h1 id="page-title">'+esc(label)+'</h1><div class="title-actions">'+actions+'</div></div>'}
+  function iconTitle(label,origin=''){return title(label,btn('back',icon('back'),'btn icon-btn','aria-label="'+esc(_('返回','Back')+origin)+'"'))}
+  function applyAppearance(){
+    const local=!['session','fullSite','siteMenu','siteList','sitePlugins'].includes(state.page);
+    const dark=settings.theme==='dark'||settings.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches;
+    app.dataset.theme=dark?'dark':'light';
+    app.dataset.glass=local&&settings.glass&&CSS.supports('backdrop-filter','blur(2px)')?'on':'off';
+  }
+  const feedback=document.getElementById('feedback');
+  let feedbackTimer;
+  function toast(text){
+    clearTimeout(feedbackTimer);state.toast=text;render();
+    feedbackTimer=setTimeout(()=>{state.toast='';feedback.hidden=true;feedback.textContent=''},6500);
+  }
+  function notice(){return ''}
+  function recentRow(s) {
+    const d=byDevice(s.device), w=workspace(d,s.workspace);
+    const stale=d.status==='offline'?_(' · 离线缓存',' · Offline cache'):'';
+    const source=metaParts([esc(d.name),esc(w.name),...(d.status==='offline'?[esc(_('离线缓存','Offline cache'))]:[]),esc(s.time)]);
+    const label=esc(_('打开会话 ','Open ')+s.title+'，'+d.name+'，'+w.name+'，'+statusLabel(s.status)+stale);
+    return btn('open-session','<strong class="recent-title">'+esc(s.title)+'</strong>'+badge(s.status)+'<span class="recent-meta">'+source+'</span><span class="recent-summary">'+esc(s.summary)+'</span>','recent-row',targetAttrs(s)+' aria-label="'+label+'"');
+  }
+  function recentPage(){
+    const included=devices.filter(d=>d.recentEnabled!==false);
+    let rows=sessions.filter(s=>readable(s)&&byDevice(s.device).recentEnabled).sort((a,b)=>b.order-a.order);
+    if (state.recentOrder) {
+      const rank=new Map(state.recentOrder.map((key,i)=>[key,i]));
+      rows.sort((a,b)=>(rank.get(sessionKey(a))??Infinity)-(rank.get(sessionKey(b))??Infinity));
+    }
+    const activeRows=rows.filter(liveActive), active=activeRows.length;
+    if(state.activeOnly)rows=activeRows;
+    const total=rows.length;rows=rows.slice(0,settings.recentLimit);
+    top.innerHTML=title(_('最近会话','Recent sessions'),'',btn('toggle-active',_('进行中 '+active,'Active '+active),'chip','aria-pressed="'+state.activeOnly+'"')+btn('refresh',icon('refresh'),'btn icon-btn','aria-label="'+_('刷新','Refresh')+'"')+btn('settings',icon('settings'),'btn icon-btn','aria-label="'+_('手机设置','Phone settings')+'"'));
+    const unavailable=included.filter(d=>!has(d,'summary')||locked(d)).length;
+    let empty;
+    if(state.activeOnly) empty=emptyPanel(_('当前没有进行中的会话','No active sessions'),_('恢复全部会话可查看最近记录。','Show all recent sessions to see cached activity.'),btn('toggle-active',_('查看全部最近会话','Show all recent sessions'),'btn primary'));
+    else if(!devices.length) empty=emptyPanel(_('还没有设备','No devices yet'),_('添加运行 DSH 的设备即可开始。','Add a device running DSH to begin.'),btn('add-device',_('添加设备','Add device'),'btn primary'));
+    else empty=emptyPanel(unavailable?_('尚无可显示的会话摘要','No readable summaries yet'):_('还没有最近会话','No recent sessions'),_('到设备页查看连接和工作区。','Check connections and workspaces in Devices.'),btn('go-devices',_('查看设备','View devices'),'btn primary'));
+    main.innerHTML=notice()+(unavailable?'<p class="summary-line">'+esc(_(unavailable+' 台设备的摘要暂不可用',unavailable+' devices have unavailable summaries'))+'</p>':'')+
+      (rows.length?(total>rows.length?'<p class="summary-line">'+esc(_('显示 ','Showing ')+rows.length+' / '+total)+'</p>':'')+'<section class="recent-list">'+rows.map(recentRow).join('')+'</section>':empty);
+  }
+  function emptyPanel(heading, detail, actions='') {
+    return '<section class="empty"><h2>'+esc(heading)+'</h2><p>'+esc(detail)+'</p>'+actions+'</section>';
+  }
+  function connectionLabel(d) {
+    if(d.status==='revoked') return _('访问已撤回','Access revoked');
+    if(locked(d)) return _('需重新登录','Sign-in required');
+    if(d.status==='online') return _('在线','Online');
+    if(d.status==='offline') return _('离线','Offline');
+    return d.apiConfigured||d.directorySource==='website'||d.directoryFailed?directoryLabel(d):_('网页入口','Website link');
+  }
+  function directoryLabel(d){
+    if(d.status==='offline'&&has(d,'summary'))return _('离线缓存','Offline cache');
+    if(d.capabilities.summary==='denied')return _('目录访问被拒绝','Directory access was denied');
+    if(d.directoryFailed)return _('目录读取失败','Directory request failed');
+    if(has(d,'summary')){
+      if(d.directorySource==='website')return d.directoryPartial?_('已读取部分网页会话','Some website sessions loaded'):_('已读取网页会话','Website sessions loaded');
+      return _('已读取会话目录','Session directory loaded');
+    }
+    return d.apiConfigured?_('目录待读取','Directory pending'):_('目录未配置','Directory not configured');
+  }
+  function directoryReadTime(d){
+    if(!d.observedAt||!has(d,'summary')||d.directoryFailed)return '';
+    const date=new Date(d.observedAt);
+    const minutes=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));
+    const unit=minutes<60?'minute':minutes<1440?'hour':'day';
+    const elapsed=unit==='minute'?minutes:unit==='hour'?Math.floor(minutes/60):Math.floor(minutes/1440);
+    const short=minutes===0?_('刚刚','Just now'):new Intl.RelativeTimeFormat(settings.language).format(-elapsed,unit);
+    const exact=_('目录读取时间：','Directory read at ')+date.toLocaleString(settings.language);
+    return '<time datetime="'+date.toISOString()+'" title="'+esc(exact)+'">'+esc(short)+'</time>';
+  }
+  function lockedPanel(d) {
+    return emptyPanel(connectionLabel(d),_('登录后重新读取当前账号的工作区、会话和插件。','Sign in to reload this account’s workspaces, sessions and plugins.'),btn('reconnect',_('重新登录','Sign in'),'btn primary','data-device="'+esc(d.id)+'"'));
+  }
+  function devicesPage() {
+    const counts=new Map();
+    for(const d of devices){const status=connectionLabel(d);counts.set(status,(counts.get(status)||0)+1)}
+    top.innerHTML=title(_('设备','Devices'),'',btn('settings',icon('settings'),'btn icon-btn','aria-label="'+_('手机设置','Phone settings')+'"')+btn('add-device',icon('add'),'btn icon-btn primary','aria-label="'+_('添加设备','Add device')+'"'));
+    if(!devices.length){main.innerHTML=emptyPanel(_('还没有设备','No devices yet'),_('使用电脑或服务器提供的 DSH 链接连接。','Connect using the DSH link from your computer or server.'),btn('add-device',_('添加设备','Add device'),'btn primary'));return}
+    main.innerHTML=notice()+'<p class="device-count">'+metaParts([...counts].map(([label,n])=>esc(label+' '+n)))+'</p>'+devices.map(d=>{
+      const attrs='data-device="'+esc(d.id)+'"';
+      const attention=locked(d)||d.directoryFailed||d.capabilities.summary==='denied';
+      const tone=attention?'attention':d.status==='online'?'online':d.status==='offline'?'offline':'unverified';
+      const label=connectionLabel(d);
+      const sync=!locked(d)&&(has(d,'summary')||attention)?directoryLabel(d):'';
+      const metadata=metaParts([!locked(d)&&d.version?esc('DSH '+d.version):'',esc(d.address)]);
+      const observation=metaParts([sync&&sync!==label?esc(sync):'',directoryReadTime(d)]);
+      const statusId='device-status-'+d.id, metaId='device-meta-'+d.id, syncId='device-sync-'+d.id;
+      const body='<strong>'+esc(d.name)+'</strong>'+badge('device-status '+tone,label,statusId)+'<span class="muted device-meta" id="'+esc(metaId)+'">'+metadata+'</span>'+
+        (observation?'<span class="muted device-meta" id="'+esc(syncId)+'">'+observation+'</span>':'');
+      const description=[statusId,metaId,...(observation?[syncId]:[])].join(' ');
+      const open=btn('open-device',body,'device-open',attrs+' aria-label="'+esc(_('查看 '+d.name+' 的工作区','View workspaces on '+d.name))+'" aria-describedby="'+esc(description)+'"');
+      const toggle=btn('toggle-recent','<span>'+_('最近','Recent')+'</span><span class="switch-track"></span>','switch',attrs+' role="switch" aria-checked="'+d.recentEnabled+'" aria-label="'+esc(_('在最近中显示 '+d.name,'Show '+d.name+' in recent sessions'))+'"');
+      const connect=btn('reconnect',icon('refresh')+' '+(locked(d)?_('重登','Sign in'):_('重连','Reconnect')),'btn reconnect '+(tone==='online'?'quiet':'urgent'),attrs+' aria-label="'+esc(_('重连 '+d.name,'Reconnect '+d.name))+'"');
+      const website=d.status==='offline'||locked(d)||d.directoryFailed?btn('full-site',icon('open')+' '+_('打开完整 DSH','Open DSH'),'btn',attrs):'';
+      return '<article class="device-card" data-recent-off="'+(!d.recentEnabled)+'">'+open+'<div class="device-footer">'+toggle+connect+'</div>'+website+'</article>';
+    }).join('');
+  }
+  function sessionLine(s) {
+    const attrs=targetAttrs(s);
+    return '<div class="session-line" data-session-line="'+esc(s.id)+'">'+
+      btn('open-session','<strong>'+esc(s.title)+'</strong>'+badge(s.status)+'<span class="muted">'+esc(s.time)+'</span><span class="recent-summary">'+esc(s.summary)+'</span>','session-main',attrs+' data-longpress="true" aria-label="'+esc(_('打开会话 ','Open ')+s.title)+'"')+
+      btn('session-actions',icon('more'),'session-more',attrs+' aria-label="'+esc(_(s.title+' 的会话操作','Actions for '+s.title))+'"')+'</div>';
+  }
+  function deviceGroups(d) {
+    const groups=new Map((has(d,'catalog')?d.workspaces:[]).map(w=>[w.id,{w,items:[]}]));
+    const extra=new Map();
+    for(const s of sessions.filter(s=>s.device===d.id&&readable(s))) {
+      const w=workspace(d,s.workspace);
+      if(!groups.has(w.id)&&!extra.has(w.id)) extra.set(w.id,{w,items:[]});
+      (groups.get(w.id)||extra.get(w.id)).items.push(s);
+    }
+    return [...groups.values(),extra.get(pendingGroup),extra.get(ungrouped)].filter(Boolean);
+  }
+  function workspaceBlock(d,{w,items}) {
+    const expanded=state.expanded[d.id]||=new Set();
+    const open=expanded.has(w.id),partial=d.directoryPartial||d.workspacesPartial;
+    const count=has(d,'summary')?' · '+(partial?_('已见 ','Seen '):'')+items.length:'';
+    const attrs='data-workspace="'+esc(w.id)+'"';
+    const head=btn('toggle-workspace',icon('chevron')+'<strong>'+esc(w.name+count)+'</strong>','workspace-toggle',attrs+' aria-expanded="'+open+'" aria-label="'+esc(_(open?'折叠 ':'展开 ',open?'Collapse ':'Expand ')+w.name)+'"');
+    const empty=has(d,'summary')&&!partial?_('暂无可见会话','No visible sessions'):_('会话目录未读取','Session directory unavailable');
+    const create=d.status==='online' && has(d,'site') && has(d,'catalog') && has(d,'summary') && ![pendingGroup,ungrouped].includes(w.id)
+      ?btn('create-session',_('＋ 在此工作区新建会话','＋ New session in this workspace'),'create-btn',attrs):'';
+    return '<section class="workspace-block"><div class="workspace-head">'+head+'</div>'+(open?'<div class="workspace-body">'+(items.length?items.map(sessionLine).join(''):'<p class="workspace-empty">'+esc(empty)+'</p>')+create+'</div>':'')+'</section>';
+  }
+  function capabilityLabel(d,kind) {
+    if(locked(d)) return connectionLabel(d);
+    if(d.capabilities[kind]==='denied') return _('无读取权限','Access denied');
+    if(has(d,kind)) return d.status==='offline'?_('离线缓存','Cached'):_('已验证','Verified');
+    return kind==='plugins'?_('清单未读取','Inventory unread'):_('待验证','Unverified');
+  }
+  function capabilitiesPanel(d) {
+    return '<dl class="capabilities">'+[['site',_('原站网页','DSH website')],['summary',_('会话摘要','Session summaries')],['plugins',_('插件清单','Plugin inventory')]].map(([k,label])=>'<div><dt>'+label+'</dt><dd>'+capabilityLabel(d,k)+'</dd></div>').join('')+'</dl>';
+  }
+  function devicePage() {
+    const d=byDevice(state.deviceId);
+    const pluginCount = d.status==='online' && has(d,'plugins') ? d.plugins.length : null;
+    const pluginLabel = _('已安装插件','Installed plugins') + (pluginCount===null ? '' : ' '+pluginCount);
+    const pluginButton = btn('plugins',
+      icon('plugin') + (pluginCount===null ? '' : '<span aria-hidden="true">'+pluginCount+'</span>'),
+      'btn plugin-shortcut', 'data-device="'+esc(d.id)+'" aria-label="'+esc(pluginLabel)+'" title="'+esc(pluginLabel)+'"');
+    const moreButton = btn('device-more',icon('more'),'btn icon-btn','aria-label="'+_('设备更多操作','Device actions')+'"');
+    top.innerHTML=title(d.name,btn('back',icon('back'),'btn icon-btn','aria-label="'+_('返回设备','Back to devices')+'"'),pluginButton+moreButton,'device')+
+      '<p class="subtitle">'+metaParts([!locked(d)&&d.version?'DSH '+d.version:'',connectionLabel(d),d.address].filter(Boolean).map(esc))+'</p>';
+    if(locked(d)){main.innerHTML=notice()+lockedPanel(d);return;}
+    const siteButton=btn('full-site',icon('open')+' '+_('打开完整 DSH','Open DSH'),'btn open-site-wide');
+    const groups=deviceGroups(d);
+    const status=d.added||!has(d,'summary')||!has(d,'catalog')?capabilitiesPanel(d):'';
+    const readTime=directoryReadTime(d);
+    const refreshLabel=_('刷新目录','Refresh directory');
+    const directory=d.apiConfigured||d.directorySource==='website'||has(d,'summary')?'<div class="directory-panel"><div class="directory-copy">'+
+      metaParts([esc(directoryLabel(d)),readTime])+'</div>'+btn('refresh-directory',icon('refresh'),'btn icon-btn','data-device="'+esc(d.id)+'" aria-label="'+refreshLabel+'" title="'+refreshLabel+'"')+'</div>':'';
+    main.innerHTML=notice()+directory+status+groups.map(g=>workspaceBlock(d,g)).join('')+
+      (!has(d,'summary')||!groups.length?emptyPanel(has(d,'catalog')&&has(d,'summary')?_('尚无工作区','No workspaces'):_('尚未取得完整目录','Directory unavailable'),
+        d.added&&!has(d,'site')?_('设备地址已保存，离线原型无法验证此站点。','Address saved. This offline prototype cannot verify the site.'):_('可从该设备的原网页选择项目。','Choose the project on this device’s website.')):'')+siteButton;
+  }
+  function currentSession(){return state.session&&bySession(state.session.device,state.session.id)}
+  const panelIcons = {
+    left:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    right:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+    send:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
+    stop:'<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" stroke="none"/>'
+  };
+  function chatButton(action,symbol,label,attrs='') {
+    const image=panelIcons[symbol]?'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+panelIcons[symbol]+'</svg>':icon(symbol);
+    return btn(action,image,'btn chat-icon','aria-label="'+esc(label)+'" '+attrs);
+  }
+  function conversationFiles(s) {
+    return s.device==='office'?['README.md','src/orders.ts','tests/orders.test.ts']:['build.log','deploy.yml','README.md'];
+  }
+  function fileList(s) {
+    return '<section class="chat-files"><h2>'+_('文件','Files')+'</h2>'+conversationFiles(s).map((file,i)=>
+      btn('chat-panel','<span>'+esc(file)+'</span>'+icon('chevron'),'chat-file-row','data-panel="file" data-index="'+i+'"')).join('')+'</section>';
+  }
+  function sessionPage() {
+    const s=currentSession(), d=byDevice(state.session?.device);
+    if(!readable(s)){
+      top.innerHTML=iconTitle(_('会话不可用','Session unavailable'));
+      main.innerHTML=d&&locked(d)?lockedPanel(d):emptyPanel(_('会话不可用','Session unavailable'),_('请返回设备查看当前可见的会话。','Return to the device for available sessions.'));
+      return;
+    }
+    if(d.status!=='online'||!has(d,'site')){
+      top.innerHTML=iconTitle(s.title);
+      main.innerHTML=notice()+emptyPanel(_('原站暂不可用','Site unavailable'),s.summary,btn('reconnect',_('重新连接','Reconnect')));
+      return;
+    }
+    const view=state.session, tabs=[['chat',_('对话','Chat')],['activity',_('轨迹','Activity')],['files',_('文件','Files')]];
+    const review=d.plugins.some(p=>p.pkg==='example.dsh.review'&&p.enabled!==false);
+    if(review) tabs.push(['extension',_('代码审阅','Code review')]);
+    const selected=tabs.some(([id])=>id===view.tab)?view.tab:'chat';
+    const tabRow=tabs.map(([id,name])=>btn('chat-tab',esc(name),'chat-tab',
+      'role="tab" id="chat-tab-'+id+'" aria-controls="chat-content" aria-selected="'+(id===selected)+'" data-tab="'+id+'"')).join('');
+    const tool=(id,label)=>btn('chat-panel','<span class="chat-pill-face">'+esc(label)+'</span>',
+      'chat-pill','data-panel="'+id+'" aria-haspopup="dialog"');
+    top.innerHTML='<div class="chat-heading">'+chatButton('back','back',_('返回','Back'))+
+      chatButton('chat-left','left',_('会话侧栏','Session sidebar'))+'<h1>'+esc(s.title)+'</h1>'+
+      chatButton('chat-right','right',_('右侧栏','Right sidebar'))+'</div>'+
+      '<div class="chat-nav"><div role="tablist" aria-label="'+_('会话栏目','Session tabs')+'">'+tabRow+'</div>'+
+      btn('chat-tools',_('工具','Tools')+icon('chevron'),'btn chat-tools','aria-label="'+_('会话工具','Session tools')+'" aria-expanded="'+!!view.tools+'"')+'</div>'+
+      (view.tools?'<div class="chat-tool-list">'+(selected==='chat'?'':tool('model',_('模型','Model')))+tool('permission',_('权限','Permissions'))+'</div>':'');
+    top.querySelector('[aria-selected="true"]').scrollIntoView({block:'nearest',inline:'nearest'});
+    let content;
+    if(selected==='chat'){
+      content=s.messages.map(m=>'<article class="message '+(m.role==='你'?'user':'assistant')+'"><span class="role">'+esc(m.role)+'</span><p>'+esc(m.text)+'</p>'+
+        (m.code?'<pre tabindex="0" aria-label="'+_('代码','Code')+'"><code>'+esc(m.code)+'</code></pre>':'')+'</article>').join('');
+      if(s.status==='waiting') content+='<section class="approval"><h2>'+_('等待你的审批','Approval needed')+'</h2><p>'+_('运行发货模块测试','Run shipping tests')+'</p><div class="actions">'+btn('deny',_('拒绝','Decline'))+btn('approve',_('批准','Approve'),'btn primary')+'</div></section>';
+    } else if(selected==='files') content=fileList(s);
+    else content='<section class="chat-panel"><h2>'+esc(tabs.find(([id])=>id===selected)[1])+'</h2><p>'+esc(s.summary)+'</p>'+
+      (selected==='activity'?badge(s.status):'<code>'+esc(conversationFiles(s)[1])+'</code>')+'</section>';
+    main.innerHTML=notice()+'<div id="chat-content" role="tabpanel" aria-labelledby="chat-tab-'+selected+'">'+content+'</div>';
+    if(selected!=='chat') return;
+    const draft=state.drafts[s.device+':'+s.id]||={text:'',attachment:''};
+    composer.hidden=false;
+    composer.innerHTML='<form class="composer chat-composer"><div class="chat-edit">'+
+      (draft.attachment?'<div class="chat-attachment">'+icon('attach')+'<span>'+esc(draft.attachment)+'</span>'+btn('chat-remove','×','btn chat-icon','aria-label="'+_('移除附件','Remove attachment')+'"')+'</div>':'')+
+      '<textarea data-field="draft" aria-label="'+_('输入消息','Message')+'" placeholder="'+_('发消息或创建任务，/ 调用指令，@ 文件或对话','Message, / for commands, @ for files or sessions')+'">'+esc(draft.text)+'</textarea>'+
+      '<div class="actions">'+chatButton('attach','add',_('附件','Attachment'))+
+      btn('chat-panel','<span class="chat-pill-face">'+esc(s.model||'Default')+icon('chevron')+'</span>','chat-pill chat-model',
+        'data-panel="model" aria-haspopup="dialog" aria-label="'+esc(_('模型','Model')+' · '+(s.model||'Default'))+'"')+'<div class="right">'+
+      (s.status==='running'?chatButton('stop','stop',_('停止','Stop')):'')+chatButton('send','send',_('发送','Send'),draft.text.trim()||draft.attachment?'':'disabled')+'</div></div></div>'+
+      '<div class="chat-choices" aria-label="'+_('输入候选','Suggestions')+'" hidden></div></form>';
+  }
+  function pluginsPage(){
+    const d=byDevice(state.pluginDevice);
+    top.innerHTML=iconTitle(d.name)+'<p class="subtitle">'+_('已安装插件','Installed plugins')+'</p>';
+    const manage=btn('manage-plugins',icon('open')+' '+_('在原站管理插件','Manage plugins in DSH'),'btn','data-device="'+esc(d.id)+'"'+(d.status==='offline'?' disabled':''));
+    if(locked(d)){main.innerHTML=lockedPanel(d);return}
+    if(d.status!=='online'||!has(d,'plugins')){
+      const msg=d.status==='offline'?_('设备离线，无法确认当前插件清单。','The device is offline. Current inventory is unavailable.'):capabilityLabel(d,'plugins');
+      main.innerHTML=emptyPanel(msg,_('清单成功读取后显示插件和数量。','Plugins and counts appear after the inventory is read.'),manage+
+        (d.status==='offline'?'':btn('retry-plugins',_('重试','Retry'),'btn')));return;
+    }
+    main.innerHTML=manage+pluginRows(d,false);
+  }
+  function pluginRows(d,editable){
+    return '<section class="plugin-list">'+(d.plugins.length?d.plugins.map((p,i)=>{
+      const enabled=p.enabled!==false, status=enabled?_('已启用','Enabled'):_('已停用','Disabled');
+      return '<article class="plugin-item"><div class="plugin-copy"><strong id="plugin-name-'+i+'">'+esc(p.name)+'</strong><span class="muted">'+metaParts([p.pkg,p.version,status].map(esc))+'</span></div>'+
+        (editable?btn('plugin-switch','<span class="switch-track"></span>','switch plugin-switch','role="switch" aria-labelledby="plugin-name-'+i+'" aria-checked="'+enabled+'" data-index="'+i+'"'):'')+'</article>';
+    }).join(''):'<p class="workspace-empty">'+_('没有已安装插件','No installed plugins')+'</p>')+'</section>';
+  }
+  function sitePluginsPage(){
+    const d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(_('插件','Plugins'))+'<p class="subtitle">'+esc(d.name)+'</p>';
+    main.innerHTML=has(d,'plugins')&&d.status==='online'?pluginRows(d,true):
+      emptyPanel(_('清单未读取','Inventory unavailable'),_('离线示例没有此设备的原站插件清单。','No site inventory is available for this sample device.'));
+  }
+  function settingsPage(){
+    top.innerHTML=iconTitle(_('手机设置','Phone settings'));
+    const field=(key,label,options)=>'<fieldset class="setting-field"><legend>'+esc(label)+'</legend><div class="segmented">'+options.map(([value,text])=>
+      btn((key==='recentLimit'?'recent-limit':key)+':'+value,esc(text),'segment','aria-pressed="'+(String(settings[key])===String(value))+'"')).join('')+'</div></fieldset>';
+    main.innerHTML='<section class="settings-card">'+field('theme',_('外观','Appearance'),[['system',_('跟随系统','System')],['light',_('浅色','Light')],['dark',_('深色','Dark')]])+
+      btn('glass','<span>'+_('液态玻璃','Liquid glass')+'</span><span class="switch-track"></span>','switch setting-row','role="switch" aria-checked="'+settings.glass+'"')+
+      field('recentLimit',_('最近会话数量','Recent session limit'),[10,20,50].map(n=>[n,n]))+
+      field('language',_('语言','Language'),[['zh','中文'],['en','English']])+'</section>';
+  }
+  function fullSitePage(){
+    const d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(d.name);
+    if(locked(d)){main.innerHTML=lockedPanel(d);return}
+    if(d.status==='offline'){
+      main.innerHTML=emptyPanel(_('设备离线','Device offline'),_('设备连接恢复后可以重试。','Try again when the device is reachable.'),btn('reconnect',_('重连','Reconnect'),'btn primary','data-device="'+esc(d.id)+'"'));return;
+    }
+    if(!has(d,'site') || d.added){
+      main.innerHTML=emptyPanel(_('原站网页待验证','Website unverified'),d.address)+capabilitiesPanel(d)+
+        '<p class="muted">'+_('离线演示仅记住地址。实际接入由这台设备的 DSH 网页处理登录。','This offline demo remembers the address. The device’s DSH website handles sign-in in the app.')+'</p>';return;
+    }
+    main.innerHTML=btn('manage-plugins',_('插件','Plugins'),'btn','data-device="'+esc(d.id)+'"')+
+      deviceGroups(d).map(({w,items})=>'<details class="session-info" open>'+disclosure(w.name)+
+        items.map(s=>btn('site-open',esc(s.title),'sheet-action',targetAttrs(s))).join('')+'</details>').join('');
+  }
+  function sessionFields(d,s){
+    const values=[[_('会话','Session'),s.title],[_('设备','Device'),d.name],[_('工作区','Workspace'),workspace(d,s.workspace).name],[_('会话 ID','Session ID'),s.id]];
+    return '<dl>'+values.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
+  }
+  Object.assign(paths,{
+    open:'<path d="M14 4h6v6m0-6-10 10M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/>',
+    chat:'<path d="M4 5h16v12H9l-5 4z"/>',
+    copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>',
+    edit:'<path d="m14 6 4 4M4 20l4-1L20 7l-4-4L4 15z"/>',
+    remove:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'
+  });
+  function actionRow(action,symbol,label,attrs){
+    return btn(action,icon(symbol)+'<span>'+esc(label)+'</span>','action-row'+(action==='remove'?' danger':''),attrs);
+  }
+  function sessionActionsPage(){
+    const s=currentSession(),d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(s?.title||d.name)+'<p class="subtitle">'+esc(d.name)+'</p>';
+    if(!readable(s)){main.innerHTML=emptyPanel(_('会话已不可见','Session unavailable'),_('返回设备页重新选择。','Return to the device and select again.'));return}
+    const attrs=targetAttrs(s);
+    main.innerHTML='<section class="action-group">'+actionRow('sheet-open','chat',_('打开会话','Open session'),attrs)+
+      actionRow('copy-id','copy',_('复制会话 ID','Copy session ID'),attrs)+actionRow('manage-session','open',_('在 DSH 中管理此会话','Manage this session in DSH'),attrs)+'</section>'+
+      '<details class="session-info">'+disclosure(_('会话信息','Session details'))+sessionFields(d,s)+'</details>';
+  }
+  function locatePage(){
+    const s=currentSession(), d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(s?.title||d.name)+'<p class="subtitle">'+esc(d.name)+'</p>';
+    if(!readable(s)){main.innerHTML=lockedPanel(d);return}
+    main.innerHTML='<section class="local-panel"><h2>'+_('在原站定位','Find it in DSH')+'</h2><p>'+_('打开原站后，在列表中选择这条会话。','Open the device’s site and select this session in its list.')+'</p>'+
+      btn('locate-site',icon('open')+' '+_('打开完整 DSH','Open DSH'),'btn primary',targetAttrs(s))+sessionFields(d,s)+'</section>';
+  }
+  function manageSession(s,trigger) {
+    const d=byDevice(s?.device);
+    if(!readable(s))return;
+    if(d.status==='offline'){toast(_('设备离线，请先重连。','Device is offline. Reconnect first.'));return}
+    const direct=siteFixtures[d.id]?.rowMenu==='direct';
+    navigate(direct?'siteMenu':'locate',{deviceId:d.id,siteTarget:{device:d.id,id:s.id}},trigger);
+  }
+  function deviceActionsPage(){
+    const d=byDevice(state.deviceId),attrs='data-device="'+esc(d.id)+'"';
+    top.innerHTML=iconTitle(d.name)+'<p class="subtitle">'+_('设备操作','Device actions')+'</p>';
+    main.innerHTML='<section class="action-group">'+actionRow('edit-device','edit',_('编辑设备','Edit device'),attrs)+
+      actionRow('full-site','open',_('打开完整 DSH','Open DSH'),attrs)+actionRow('reconnect','refresh',_('重连','Reconnect'),attrs)+
+      actionRow('remove','remove',_('移除本机设备','Remove saved device'),attrs)+'</section>';
+  }
+  function removePage(){
+    const d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(d.name)+'<p class="subtitle">'+_('移除本机设备','Remove saved device')+'</p>';
+    main.innerHTML='<section class="local-panel"><p>'+_('从手机移除这台设备的连接与登录信息。主机上的会话将保留。','Remove this device connection and sign-in from your phone. Its sessions stay on the host.')+'</p>'+
+      '<div class="confirm-actions">'+btn('back',_('取消','Cancel'))+btn('confirm-remove',_('确认移除','Confirm removal'),'btn destructive')+'</div></section>';
+  }
+  function siteActionsPage() {
+    const key=state.siteTarget, s=key && bySession(key.device,key.id), d=byDevice(state.deviceId);
+    top.innerHTML=iconTitle(_('DSH 会话操作','DSH session actions'));
+    if(locked(d)){main.innerHTML=lockedPanel(d);return;}
+    if(!readable(s)||s.device!==d.id||d.status!=='online'||!has(d,'site')){
+      main.innerHTML=emptyPanel(_('目标会话不可用','Session unavailable'),_('返回设备重新核对。','Return to the device to check access.'));return;
+    }
+    const where=d.name+' · '+workspace(d,s.workspace).name;
+    const banner='<div class="origin-banner">'+_('设备原网页示例','Device website example')+'</div>';
+    if(state.page==='siteList'){
+      const group=workspace(d,s.workspace).id;
+      const candidates=sessions.filter(other=>other.device===d.id && readable(other) && workspace(d,other.workspace).id===group);
+      main.innerHTML=banner+'<p class="site-context">'+esc(where)+'</p><h2>'+esc(_('请在原列表选择「'+s.title+'」','Select “'+s.title+'” in the site list'))+'</h2>'+
+        candidates.map(item=>btn('site-row',esc(item.title),'sheet-action',targetAttrs(item))).join('');return;
+    }
+    const actions=availableSiteActions(d);
+    top.innerHTML=iconTitle(s.title);
+    main.innerHTML=notice()+banner+'<p class="site-context">'+esc(where)+'</p><h2>'+_('原站会话菜单','Site session menu')+'</h2>'+
+      btn('site-open',_('打开会话','Open session'),'sheet-action',targetAttrs(s))+
+      actions.map(a=>btn('site-action',esc(_(a.zh,a.en)),'sheet-action danger',targetAttrs(s)+' data-contribution="'+esc(a.id)+'"')).join('');
+  }
+  function render() {
+    document.documentElement.lang=settings.language==='en'?'en':'zh-CN';
+    applyAppearance();composer.hidden=true;composer.innerHTML='';
+    const pages={recent:recentPage,devices:devicesPage,device:devicePage,session:sessionPage,actions:sessionActionsPage,deviceActions:deviceActionsPage,remove:removePage,locate:locatePage,plugins:pluginsPage,sitePlugins:sitePluginsPage,settings:settingsPage,fullSite:fullSitePage,siteList:siteActionsPage,siteMenu:siteActionsPage};
+    pages[state.page]();
+    feedback.textContent=state.toast;feedback.hidden=!state.toast;
+    nav.setAttribute('aria-label',_('主导航','Main navigation'));
+    fitToolbar();
+    nav.hidden=!['recent','devices'].includes(state.page);
+    nav.innerHTML=btn('go-recent',icon('recent')+_('最近','Recent'),'',state.page==='recent'?'aria-current="page"':'')+
+      btn('go-devices',icon('devices')+_('设备','Devices'),'',state.page==='devices'?'aria-current="page"':'');
+    renderSheet();
+  }
+  function fitToolbar(){
+    const label=top.querySelector('h1')?.firstChild;
+    if(!label?.length)return;
+    const glyph=document.createRange();glyph.setStart(label,0);glyph.setEnd(label,1);
+    top.classList.toggle('large-toolbar',state.page!=='session'&&top.clientWidth<glyph.getBoundingClientRect().height*10);
+  }
+  new ResizeObserver(fitToolbar).observe(top);
+  function go(page) { state.page=page;state.toast='';render();main.scrollTop=0;main.focus({preventScroll:true}); }
+  function listSnapshot(trigger) {
+    const nodes=[...main.querySelectorAll('[data-action="open-session"]')];
+    const el=trigger?.isConnected ? trigger : document.activeElement;
+    const inMain=el&&main.contains(el);
+    const data=el?.dataset;
+    return {page:state.page,deviceId:state.deviceId,pluginDevice:state.pluginDevice,session:state.session,siteTarget:state.siteTarget,
+      scroll:main.scrollTop, offset:inMain?el.getBoundingClientRect().top-main.getBoundingClientRect().top:null,
+      focus:data?.action?{action:data.action,device:data.device,id:data.id,workspace:data.workspace}:null,
+      index:nodes.findIndex(n=>n.dataset.device===data?.device&&n.dataset.id===data?.id),
+      order:state.page==='recent'?nodes.map(n=>sessionKey(n.dataset)):null};
+  }
+  function navigate(page,context={},trigger=document.activeElement) {
+    historyStack.push(listSnapshot(trigger)); Object.assign(state,context); go(page);
+  }
+  function findAction(data) {
+    if(!data?.action) return null;
+    return [...app.querySelectorAll('button[data-action]')].find(el=>
+      el.dataset.action===data.action && el.dataset.device===data.device &&
+      el.dataset.id===data.id && el.dataset.workspace===data.workspace);
+  }
+  function restoreView(source) {
+    Object.assign(state,{deviceId:source.deviceId,pluginDevice:source.pluginDevice,session:source.session,siteTarget:source.siteTarget});
+    if(source.page==='recent') state.recentOrder=source.order;
+    go(source.page);
+    main.scrollTop=source.scroll;
+    let target=findAction(source.focus);
+    if(!target && source.index>=0){
+      const rows=main.querySelectorAll('[data-action="open-session"]');
+      target=rows[Math.min(source.index,rows.length-1)];
+    }
+    if(target && main.contains(target) && source.offset!==null) main.scrollTop+=target.getBoundingClientRect().top-main.getBoundingClientRect().top-source.offset;
+    (target||top.querySelector('button'))?.focus({preventScroll:true});
+  }
+  function openSession(device,id,trigger) {
+    const s=bySession(device,id), d=byDevice(device);
+    if(!readable(s)) return;
+    if(d.status==='offline'){toast(_('设备离线，请先重连。','Device is offline. Reconnect first.'));return}
+    navigate('session',{session:{device,id}},trigger);
+  }
+  function openDevice(id,trigger) { if(byDevice(id)) navigate('device',{deviceId:id},trigger); }
+  function showSheet(kind,data={},origin=document.activeElement){const trigger=state.sheet?.rootTrigger||origin;state.sheet={kind,data,rootTrigger:trigger};renderSheet();layer.querySelector('button')?.focus({preventScroll:true})}
+  function closeSheet(){
+    const trigger=state.sheet?.rootTrigger;
+    state.sheet=null;layer.innerHTML='';
+    [top,main,nav,composer].forEach(n=>n.inert=false);
+    document.querySelectorAll('[data-pressed]').forEach(n=>delete n.dataset.pressed);
+    (trigger?.isConnected?trigger:findAction(trigger?.dataset))?.focus({preventScroll:true});
+  }
+  // Dragging the bottom sheet's header offers the same dismissal as its close button.
+  layer.addEventListener('pointerdown', event => {
+    const head=event.target.closest('.backdrop:not(.chat-drawer) .sheet-head');
+    if(!head || event.target.closest('button') || !event.isPrimary || event.button!==0) return;
+    const opened=state.sheet, {pointerId,clientX,clientY}=event;
+    head.setPointerCapture(pointerId);
+    function finish(end) {
+      if(end.pointerId!==pointerId) return;
+      head.removeEventListener('pointerup',finish);
+      head.removeEventListener('lostpointercapture',finish);
+      const down=end.clientY-clientY;
+      if(end.type==='pointerup' && state.sheet===opened && down>=48 && down>Math.abs(end.clientX-clientX)) closeSheet();
+    }
+    head.addEventListener('pointerup',finish);
+    head.addEventListener('lostpointercapture',finish);
+  });
+  function disclosure(text) {
+    return '<summary>'+esc(text)+icon('chevron')+'</summary>';
+  }
+  function sheetShell(titleText,body) {
+    const close=btn('close-sheet','<span aria-hidden="true">×</span>','btn icon-btn sheet-close','aria-label="'+_('关闭','Close')+'"');
+    return '<div class="backdrop"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">'+
+      '<div class="sheet-head"><h2 id="sheet-title">'+esc(titleText)+'</h2>'+close+'</div>'+body+'</section></div>';
+  }
+  function editorScreen(heading,body){
+    return '<section class="profile-page" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header class="profile-header"><div class="title-line">'+
+      btn('close-sheet',icon('back'),'btn icon-btn','aria-label="'+_('返回','Back')+'"')+'<h1 id="editor-title">'+esc(heading)+'</h1></div></header>'+
+      '<div class="profile-scroll"><section class="local-panel">'+body+'</section></div></section>';
+  }
+  function profileSheet(device, renewLogin) {
+    const field=(label,input)=>'<label class="sheet-field">'+label+input+'</label>';
+    const linkLabel=_('使用设备链接','Use device link'),cookieLabel=_('导入 Cookie','Import Cookie');
+    const savedMethod={link:linkLabel,cookie:cookieLabel}[device?.signInMethod]||_('已保存的登录','Saved sign-in');
+    const current=device?'<div data-saved-connection'+(renewLogin?' hidden':'')+'><dl class="saved-connection"><dt>'+_('设备地址','Device address')+'</dt><dd>'+esc(device.address)+'</dd><dt>'+_('登录方式','Sign-in method')+'</dt><dd>'+savedMethod+'</dd></dl>'+
+      btn('replace-login',_('更换地址或登录','Change address or sign-in'),'sheet-action')+'</div>':'';
+    return editorScreen(device?_('编辑设备','Edit device'):_('添加设备','Add device'),
+      field(_('设备名称（可选）','Device name (optional)'),'<input data-field="device-name" autocomplete="off" value="'+esc(device?.name||'')+'">')+
+      current+'<div data-connection-inputs'+(device&&!renewLogin?' hidden':'')+'>'+
+      field(_('设备链接','Device link'),'<input data-field="device-url" type="url" autocomplete="off" spellcheck="false" placeholder="'+esc(device?.address||'http://100.64.0.8:19388/?k=…')+'">')+
+      field(_('登录方式','Sign-in method'),'<select data-field="auth-method"><option value="link">'+linkLabel+'</option><option value="cookie"'+(device?.signInMethod==='cookie'?' selected':'')+'>'+cookieLabel+'</option></select>')+
+      '<label class="sheet-field" data-cookie-field'+(device?.signInMethod==='cookie'?'':' hidden')+'>Cookie<input data-field="device-cookie" type="password" autocomplete="off" spellcheck="false"></label>'+
+      '<p class="muted">'+_('请粘贴手机可访问的完整设备链接，包括端口、路径和登录参数。','Paste the full device link reachable from this phone, including the port, path and sign-in parameters.')+'</p>'+
+      (device?btn('cancel-replace',_('取消更换','Cancel change'),'sheet-action'):'')+'</div>'+
+      '<details class="directory-fields">'+disclosure(_('只读目录授权（可选）','Read-only directory access (optional)'))+
+      '<p class="muted">'+_('使用同一主机单独签发的目录 Token。仅通过网页登录时，可留空。','Use a separate directory token issued by this host. Leave blank for website access only.')+'</p>'+
+      field(_('只读 API 地址','Read-only API address'),'<input data-field="api-url" type="url" autocomplete="off" placeholder="'+esc(device?.apiUrl||'https://dsh.example/')+'">')+
+      field(_('只读 API Token','Read-only API token'),'<input data-field="api-token" type="password" autocomplete="off">')+
+      (device?.apiConfigured?'<label><input data-field="clear-api" type="checkbox"> '+_('清除已保存的目录授权','Clear saved directory access')+'</label>':'')+'</details>'+
+      '<p class="field-error" data-form-error role="alert"></p>'+
+      btn('save-device',device?_('保存更改','Save changes'):_('保存设备','Save device'),'sheet-action primary'));
+  }
+  function sessionSheet(sh) {
+    const s=currentSession(), d=byDevice(s?.device);
+    if(!readable(s)||state.page!=='session'||d.status!=='online'||!has(d,'site')) {closeSheet();return;}
+    const panel=sh.data.panel;
+    const labels={left:_('会话侧栏','Session sidebar'),right:_('右侧栏','Right sidebar'),attach:_('选择附件','Choose attachment'),
+      model:_('模型','Model'),permission:_('权限','Permissions'),file:_('文件','File')};
+    let body='';
+    if(panel==='left'){
+      body=deviceGroups(d).map(({w,items})=>items.length?'<h3>'+esc(w.name)+'</h3>'+items.map(item=>
+        btn('chat-open',esc(item.title),'chat-session-row',targetAttrs(item)+(item.id===s.id?' aria-current="page"':''))).join(''):'').join('');
+    } else if(panel==='right') body='<p class="chat-workspace">'+esc(workspace(d,s.workspace).name)+'</p>'+fileList(s);
+    else if(panel==='attach') body=btn('chat-file',_('文件 · 复现说明.txt','File · reproduction.txt'),'sheet-action');
+    else if(panel==='file') body='<p><code>'+esc(conversationFiles(s)[sh.data.index]||'')+'</code></p><p>'+esc(s.summary)+'</p>';
+    else {
+      const values=panel==='model'?['Default','Kimi']:['Default','Auto'];
+      body=values.map(value=>btn('chat-option',esc(value)+((s[panel]||'Default')===value?' ✓':''),'sheet-action','data-panel="'+panel+'" data-value="'+value+'"')).join('');
+    }
+    layer.innerHTML=sheetShell(labels[panel],body);
+    if(panel==='left'||panel==='right') layer.querySelector('.backdrop').classList.add('chat-drawer',panel);
+  }
+  function draftChoices(input) {
+    const match=input.value.slice(0,input.selectionStart).match(/(?:^|\s)([/@])([^\s/@]*)$/u);
+    if(!match) return [];
+    const s=currentSession(), choices=match[1]==='/'?['/model','/permission']:
+      [...conversationFiles(s),...sessions.filter(item=>item.device===s.device&&item.id!==s.id&&readable(item)).map(item=>item.title)].map(v=>'@'+v);
+    return choices.filter(v=>v.slice(1).toLowerCase().includes(match[2].toLowerCase()));
+  }
+  function updateChoices(input,composing=false) {
+    const box=composer.querySelector('.chat-choices');
+    if(!box) return;
+    const choices=composing?[]:draftChoices(input);
+    box.hidden=!choices.length;
+    box.innerHTML=choices.map(value=>btn('chat-choice',esc(value),'sheet-action','data-value="'+esc(value)+'"')).join('')+
+      (choices.length?btn('chat-dismiss',_('收起候选','Dismiss suggestions'),'btn'):'');
+  }
+  function chatAction(action,el) {
+    const s=currentSession(), d=byDevice(s?.device);
+    if(!readable(s)||d.status!=='online'||!has(d,'site')) return;
+    const draft=state.drafts[s.device+':'+s.id], view=state.session;
+    const input=composer.querySelector('[data-field="draft"]');
+    const open=panel=>showSheet('conversation',{device:d.id,panel,index:Number(el.dataset.index||0)},el);
+    switch(action){
+      case 'chat-left':open('left');break;
+      case 'chat-right':open('right');break;
+      case 'attach':open('attach');break;
+      case 'chat-panel':open(el.dataset.panel);break;
+      case 'chat-open':{
+        const next=bySession(d.id,el.dataset.id);
+        if(next&&readable(next)){closeSheet();state.session={device:d.id,id:next.id};go('session');}
+        break;
+      }
+      case 'chat-tab':
+        view.tab=el.dataset.tab;view.tools=false;render();
+        top.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});break;
+      case 'chat-tools':
+        view.tools=!view.tools;render();
+        top.querySelector('[data-action="chat-tools"]').focus({preventScroll:true});break;
+      case 'chat-option':{
+        const {panel,value}=el.dataset;
+        if(!['model','permission'].includes(panel)) break;
+        const fromToolbar=top.contains(state.sheet?.rootTrigger);
+        s[panel]=value;closeSheet();render();
+        const next=fromToolbar?top.querySelector('[data-panel="'+panel+'"]'):composer.querySelector('textarea');
+        next?.focus({preventScroll:true});break;
+      }
+      case 'chat-file':
+        draft.attachment=_('复现说明.txt','reproduction.txt');closeSheet();render();composer.querySelector('textarea')?.focus({preventScroll:true});break;
+      case 'chat-remove':
+        draft.attachment='';render();composer.querySelector('textarea')?.focus({preventScroll:true});break;
+      case 'chat-choice':{
+        const value=el.dataset.value;
+        if(!input||!draftChoices(input).includes(value)) return;
+        const end=input.selectionStart, start=input.value.slice(0,end).search(/[/@][^\s/@]*$/u);
+        input.setRangeText(value.startsWith('/')?'':value+' ',start,end,'end');
+        draft.text=input.value;
+        composer.querySelector('[data-action="send"]').disabled=!draft.text.trim()&&!draft.attachment;
+        composer.querySelector('.chat-choices').hidden=true;
+        input.focus({preventScroll:true});
+        if(value.startsWith('/')) open(value.slice(1));
+        break;
+      }
+      case 'chat-dismiss':
+        composer.querySelector('.chat-choices').hidden=true;input?.focus({preventScroll:true});break;
+    }
+  }
+  function renderSheet() {
+    const sh=state.sheet;
+    [top,main,nav,composer].forEach(n=>n.inert=!!sh);
+    if(!sh){layer.innerHTML='';return;}
+    if(sh.kind==='conversation'){sessionSheet(sh);return;}
+    const d=byDevice(sh.data.device||state.deviceId);
+    if(sh.kind==='add'||sh.kind==='edit-device'){
+      // A background connection update can redraw the page while someone is typing.
+      if(!sh.formOpen){
+        layer.innerHTML=profileSheet(sh.kind==='edit-device'?d:null,sh.data.renewLogin);
+        sh.formOpen=true;
+      }
+      return;
+    }
+    if(locked(d) && sh.kind!=='signin'){closeSheet();return;}
+    if(sh.kind==='delete'){
+      const s=bySession(sh.data.device,sh.data.id);
+      if(!readable(s)){closeSheet();return;}
+      const attrs=targetAttrs(s), context='<p class="sheet-context">'+esc(d.name+' · '+workspace(d,s.workspace).name)+'</p>';
+      layer.innerHTML=sheetShell(_('删除会话','Delete session'),context+'<p>'+esc(_('确认从示例设备删除「'+s.title+'」？','Delete “'+s.title+'” on this demo device?'))+'</p><div class="confirm-actions">'+btn('close-sheet',_('取消','Cancel'),'btn')+btn('confirm-delete',_('确认删除','Confirm deletion'),'btn destructive',attrs)+'</div>');return;
+    }
+    if(sh.kind==='signin'){
+      layer.innerHTML=sheetShell(_('重新登录','Sign in'),'<p>'+_('可以更新设备链接或导入新的 Cookie。离线示例会将设备标为待验证。','Update the device link or import a new cookie. This offline demo marks the connection as unverified.')+'</p>'+
+        btn('edit-device',_('更新登录信息','Update sign-in'),'sheet-action','data-device="'+esc(d.id)+'" data-renew-login="true"'));
+    }
+  }
+  function back(){
+    if(state.sheet){closeSheet();return;}
+    if(state.page==='session'){
+      const choices=composer.querySelector('.chat-choices:not([hidden])');
+      if(choices){choices.hidden=true;return;}
+      if(state.session?.tools){state.session.tools=false;render();return;}
+    }
+    if(historyStack.length){restoreView(historyStack.pop());return;}
+    if(state.page!=='recent'){state.recentOrder=null;go('recent');}
+  }
+  function saveSettings(action){
+    try{localStorage.setItem('dsh-mobile-v2-settings',JSON.stringify(settings))}catch{}
+    render();
+    main.querySelector('[data-action="'+CSS.escape(action)+'"]')?.focus({preventScroll:true});
+  }
+  function toggleReplacement(show) {
+    const current=layer.querySelector('[data-saved-connection]');
+    const inputs=layer.querySelector('[data-connection-inputs]');
+    const url=inputs.querySelector('[data-field="device-url"]');
+    const cookie=inputs.querySelector('[data-field="device-cookie"]');
+    const method=inputs.querySelector('select');
+    const api=layer.querySelector('.directory-fields'), base=api.querySelector('[data-field="api-url"]'),token=api.querySelector('[data-field="api-token"]'),clear=api.querySelector('[data-field="clear-api"]');
+    if(show)state.sheet.apiDraft={base:base.value,token:token.value,clear:!!clear?.checked,open:api.open};
+    else if(state.sheet.apiDraft){
+      const draft=state.sheet.apiDraft;base.value=draft.base;token.value=draft.token;api.open=draft.open;
+      if(clear)clear.checked=base.disabled=token.disabled=draft.clear;
+      delete state.sheet.apiDraft;
+    }
+    current.hidden=show;inputs.hidden=!show;
+    url.value='';cookie.value='';
+    url.removeAttribute('aria-invalid');cookie.removeAttribute('aria-invalid');
+    method.value=byDevice(state.sheet.data.device).signInMethod==='cookie'?'cookie':'link';
+    inputs.querySelector('[data-cookie-field]').hidden=method.value!=='cookie';
+    layer.querySelector('[data-form-error]').textContent='';
+    (show?url:current.querySelector('button')).focus();
+  }
+  async function saveProfile() {
+    const opener=state.sheet.rootTrigger;
+    const existing=state.sheet.kind==='edit-device'?byDevice(state.sheet.data.device):null;
+    const urlField=layer.querySelector('[data-field="device-url"]');
+    const method=layer.querySelector('[data-field="auth-method"]').value;
+    const cookie=layer.querySelector('[data-field="device-cookie"]');
+    const keepLogin=existing && layer.querySelector('[data-connection-inputs]').hidden;
+    const entry=parseEntry(keepLogin?existing.address:urlField.value);
+    const error=layer.querySelector('[data-form-error]');
+    if(!entry || (!keepLogin && method==='cookie' && !cookie.value.trim())){
+      const field=entry?cookie:urlField;
+      error.textContent=entry?_('请填写此设备的 Cookie。','Enter the cookie for this device.'):_('请输入有效的 HTTPS 链接或私网 HTTP 地址。','Enter an HTTPS link or a private HTTP address.');
+      field.setAttribute('aria-invalid','true');field.focus();return;
+    }
+    const base=layer.querySelector('[data-field="api-url"]').value.trim(),token=layer.querySelector('[data-field="api-token"]').value.trim();
+    const clear=layer.querySelector('[data-field="clear-api"]')?.checked;
+    let apiUrl;
+    if(!clear&&(base||token)){
+      try{apiUrl=new URL(base||existing?.apiUrl||'')}catch{}
+      if(!apiUrl||apiUrl.origin!==new URL(entry.address).origin||apiUrl.username||apiUrl.password||apiUrl.search||apiUrl.hash||!token){
+        layer.querySelector('.directory-fields').open=true;
+        error.textContent=_('请填写同源的 API 基地址和独立签发的 Token。','Enter a same-origin API base address and its separate token.');
+        error.scrollIntoView({block:'center'});return;
+      }
+    }
+    const name=layer.querySelector('[data-field="device-name"]').value.trim()||entry.host;
+    let d=existing;
+    if(keepLogin){
+      if(d.name!==name){d.name=name;d.renamed=true;}
+    }else if(existing){
+      d=replaceConnection(existing,name,entry.address,method);
+    }else{
+      d=newProfile('added-'+crypto.randomUUID(),name,entry.address,method);
+      devices.push(d);state.expanded[d.id]=new Set();
+    }
+    if(clear||apiUrl){d.apiConfigured=!!apiUrl;d.apiUrl=apiUrl?.href;d.renamed=true}
+    saveDevices();
+    closeSheet();
+    if(state.page==='recent') go('devices');
+    toast(keepLogin?_('设备设置已保存。','Device settings saved.'):_('网页入口已保存。','Website entry saved.'));
+    if(existing) (findAction(opener?.dataset)||top.querySelector('[data-action="device-more"]'))?.focus({preventScroll:true});
+    if(keepLogin) return;
+    // Browser tests substitute a device-bound website here. The offline UI makes no network calls.
+    if(window.__DSH_V2_TEST__ && typeof window.__DSH_V2_OPEN_TEST_SITE__==='function'){
+      const launch={url:entry.launchUrl,method:method==='cookie'?'cookie':'link'};
+      if(method==='cookie') launch.cookie=cookie.value.trim();
+      try {
+        const result=await window.__DSH_V2_OPEN_TEST_SITE__(d.id,launch);
+        if(result?.site==='ready' && byDevice(d.id)===d && d.status==='unverified'){
+          d.capabilities.site='ready';render();
+        }
+      } catch { /* A failed website check leaves the saved profile unverified. */ }
+    }
+  }
+  function refreshDirectory(d) {
+    if(!has(d,'summary'))return false;
+    d.status='online';
+    d.observedAt=Date.now();
+    return true;
+  }
+  function reconnect(d,trigger) {
+    if(!d)return;
+    if(locked(d)){showSheet('signin',{device:d.id});return;}
+    closeSheet();
+    toast(refreshDirectory(d)
+      ? _('已刷新此设备的目录','Device directory refreshed')
+      : _('未能读取此设备的目录，可打开完整 DSH 核对登录。','Could not read this directory. Open DSH to check your sign-in.'));
+    findAction(trigger?.dataset)?.focus({preventScroll:true});
+  }
+  function createSession(wid,trigger) {
+    const d=byDevice(state.deviceId);
+    if(!d || d.status!=='online' || !has(d,'site') || !has(d,'catalog') || !has(d,'summary') || wid===pendingGroup) return;
+    const s={id:'created-'+crypto.randomUUID(),device:d.id,workspace:wid===ungrouped?null:wid,title:_('新的手机会话','New mobile session'),status:'idle',time:_('刚刚','Just now'),order:Date.now(),summary:_('会话已创建，等待第一条消息','Ready for a first message'),messages:[]};
+    sessions.push(s);closeSheet();openSession(s.device,s.id,trigger);
+  }
+  function availableSiteActions(d){
+    return (siteFixtures[d.id]?.actions||[]).filter(a=>d.plugins.some(p=>p.pkg===a.pkg&&p.enabled!==false));
+  }
+  function canUseSiteAction(s,action) {
+    const d=byDevice(s?.device);
+    return state.page==='siteMenu' && state.siteTarget?.device===s?.device && state.siteTarget?.id===s?.id &&
+      readable(s) && d.status==='online' && has(d,'site') && availableSiteActions(d).some(item=>item.id===action);
+  }
+  function deleteDemo(s) {
+    if(!s || !canUseSiteAction(s,'delete'))return;
+    sessions.splice(sessions.indexOf(s),1);
+    delete state.drafts[s.device+':'+s.id];
+    closeSheet();
+    while(['siteList','locate','actions'].includes(historyStack.at(-1)?.page)) historyStack.pop();
+    back();
+    toast(_('示例原站已确认删除','Demo site confirmed deletion'));
+  }
+  function conversationAction(action) {
+    const s=currentSession(), d=byDevice(s?.device);
+    if(state.page!=='session'||!readable(s)||d.status!=='online'||!has(d,'site')) return;
+    const key=s.device+':'+s.id, draft=state.drafts[key];
+    if(action==='send'){
+      if(!draft.text.trim()&&!draft.attachment)return;
+      s.messages.push({role:'你',text:(draft.text.trim()||'发送附件')+(draft.attachment?' · '+draft.attachment:'')},{role:'DSH',text:'正在生成回复…'});
+      s.status='running';s.summary='正在生成新回复';state.drafts[key]={text:'',attachment:''};
+    }
+    if(action==='stop'){s.status='stopped';s.summary='已停止本轮生成';s.messages.push({role:'DSH',text:'已停止本轮生成。'});}
+    if(action==='approve'||action==='deny'){s.status=action==='approve'?'running':'denied';s.summary=action==='approve'?'已批准，开始执行测试':'已拒绝，测试没有执行';s.messages.push({role:'DSH',text:s.summary});}
+    render();
+  }
+  document.addEventListener('click',async e=>{
+    const el=e.target.closest('[data-action]');
+    if(!el || el.disabled)return;
+    const {action:a,device,id,workspace:wid}=el.dataset;
+    if(state.page==='session' && (a.startsWith('chat-')||a==='attach')){chatAction(a,el);return;}
+    const s=bySession(device,id), trigger=state.sheet?.rootTrigger||el;
+    switch(a){
+      case 'go-recent':case 'go-devices':historyStack.length=0;state.recentOrder=null;go(a==='go-recent'?'recent':'devices');break;
+      case 'back':back();break;
+      case 'close-sheet':closeSheet();break;
+      case 'settings':navigate('settings',{},el);break;
+      case 'toggle-active':state.activeOnly=!state.activeOnly;state.recentOrder=null;render();top.querySelector('[data-action="toggle-active"]').focus({preventScroll:true});break;
+      case 'refresh':state.recentOrder=null;devices.filter(d=>d.apiConfigured).forEach(refreshDirectory);toast(_('已刷新已配置的目录','Refreshed configured directories'));break;
+      case 'refresh-directory':toast(refreshDirectory(byDevice(device))?_('已刷新此设备的目录','Device directory refreshed'):_('此设备的目录读取失败','Could not read this device’s directory'));break;
+      case 'open-device':openDevice(device,el);break;
+      case 'device-more':navigate('deviceActions',{},el);break;
+      case 'remove':navigate('remove',{},el);break;
+      case 'confirm-remove':{
+        const index=devices.findIndex(d=>d.id===state.deviceId);if(index<0)break;
+        const [gone]=devices.splice(index,1);
+        if(['office','server','home'].includes(gone.id))removedSamples.push(gone.id);
+        delete state.expanded[gone.id];
+        for(const key of Object.keys(state.drafts))if(key.startsWith(gone.id+':'))delete state.drafts[key];
+        saveDevices();historyStack.length=0;go('devices');break;
+      }
+      case 'edit-device':{
+        if(state.page==='deviceActions')back();
+        showSheet('edit-device',{device,renewLogin:el.dataset.renewLogin==='true'},top.querySelector('[data-action="device-more"]')||el);break;
+      }
+      case 'open-session':case 'site-open':case 'sheet-open':closeSheet();openSession(device,id,trigger);break;
+      case 'plugins':navigate('plugins',{pluginDevice:device||state.deviceId},el);break;
+      case 'toggle-recent':{
+        const d=byDevice(device);d.recentEnabled=!d.recentEnabled;saveDevices();render();
+        main.querySelector('[data-action="toggle-recent"][data-device="'+CSS.escape(device)+'"]')?.focus({preventScroll:true});break;
+      }
+      case 'toggle-workspace':{
+        const set=state.expanded[state.deviceId];if(set.has(wid))set.delete(wid);else set.add(wid);
+        saveDevices();render();main.querySelector('[data-action="toggle-workspace"][data-workspace="'+CSS.escape(wid)+'"]')?.focus({preventScroll:true});break;
+      }
+      case 'session-actions':if(readable(s))navigate('actions',{deviceId:device,session:{device,id}},el);break;
+      case 'locate-site':if(readable(s))navigate('siteList',{siteTarget:{device,id}},el);break;
+      case 'manage-plugins':navigate('sitePlugins',{deviceId:device},el);break;
+      case 'retry-plugins':toast(_('此示例设备的清单未读取。','Inventory is unavailable for this sample device.'));break;
+      case 'plugin-switch':{
+        const d=byDevice(state.deviceId),p=d?.plugins[Number(el.dataset.index)];
+        if(state.page!=='sitePlugins'||!has(d,'plugins')||!p)break;
+        p.enabled=p.enabled===false;render();
+        main.querySelector('[data-action="plugin-switch"][data-index="'+Number(el.dataset.index)+'"]')?.focus();break;
+      }
+      case 'manage-session':closeSheet();manageSession(s,trigger);break;
+      case 'site-row':if(readable(s)&&device===state.deviceId)navigate('siteMenu',{siteTarget:{device,id}},el);break;
+      case 'site-action':if(el.dataset.contribution==='delete'&&canUseSiteAction(s,'delete'))showSheet('delete',{device,id},el);break;
+      case 'confirm-delete':deleteDemo(s);break;
+      case 'copy-id':{
+        if(!readable(s))break;
+        try{await navigator.clipboard.writeText(id);toast(_('已复制会话 ID','Session ID copied'));}
+        catch{toast(_('无法写入剪贴板。','Could not write to the clipboard.'));}break;
+      }
+      case 'create-session':createSession(wid,trigger);break;
+      case 'full-site':closeSheet();navigate('fullSite',{deviceId:device||state.deviceId},trigger);break;
+      case 'reconnect':reconnect(byDevice(device||(state.page==='session'?state.session?.device:state.deviceId)),trigger);break;
+      case 'add-device':showSheet('add');break;
+      case 'replace-login':toggleReplacement(true);break;
+      case 'cancel-replace':toggleReplacement(false);break;
+      case 'save-device':await saveProfile();break;
+      case 'glass':settings.glass=!settings.glass;saveSettings(a);break;
+      case 'send':case 'stop':case 'approve':case 'deny':conversationAction(a);break;
+      default:{
+        const [name,value]=a.split(':');
+        if(name==='recent-limit')settings.recentLimit=Number(value);
+        else if(name==='language')settings.language=value;
+        else if(name==='theme')settings.theme=value;
+        else return;
+        saveSettings(a);
+      }
+    }
+  });
+  document.addEventListener('change',e=>{
+    if(e.target.dataset.field==='clear-api'){
+      for(const input of layer.querySelectorAll('[data-field="api-url"],[data-field="api-token"]'))input.disabled=e.target.checked;
+      return;
+    }
+    if(e.target.dataset.field!=='auth-method')return;
+    const field=layer.querySelector('[data-cookie-field]');field.hidden=e.target.value!=='cookie';
+    if(field.hidden)field.querySelector('input').value='';
+    layer.querySelector('[data-form-error]').textContent='';
+    field.querySelector('input').removeAttribute('aria-invalid');
+  });
+  document.addEventListener('input',e=>{
+    if(e.target.dataset.field==='draft'){
+      const s=currentSession();if(!readable(s))return;
+      const d=state.drafts[s.device+':'+s.id];d.text=e.target.value;
+      updateChoices(e.target,e.isComposing);
+      composer.querySelector('[data-action="send"]').disabled=!d.text.trim()&&!d.attachment;
+    }else if(state.sheet?.kind==='add' || state.sheet?.kind==='edit-device'){
+      e.target.removeAttribute('aria-invalid');layer.querySelector('[data-form-error]').textContent='';
+    }
+  });
+  composer.addEventListener('compositionend',e=>{if(e.target.matches('textarea')) updateChoices(e.target)});
+  main.addEventListener('click',()=>{const box=composer.querySelector('.chat-choices');if(box)box.hidden=true});
+  let press=null,suppressUntil=0;
+  document.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-longpress]');if(!el||e.button>0)return;press={el,x:e.clientX,y:e.clientY,fired:false,timer:setTimeout(()=>{if(!press)return;press.fired=true;suppressUntil=Date.now()+700;navigator.vibrate?.(10);navigate('actions',{deviceId:el.dataset.device,session:{device:el.dataset.device,id:el.dataset.id}},el)},500)}});
+  document.addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){clearTimeout(press.timer);press=null}});
+  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(press){clearTimeout(press.timer);press=null}});
+  document.addEventListener('click',e=>{if(Date.now()<suppressUntil&&e.target.closest('[data-longpress]')){e.preventDefault();e.stopPropagation();document.querySelectorAll('[data-pressed]').forEach(n=>delete n.dataset.pressed)}},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();back()}if(e.key==='Tab'&&state.sheet){const items=[...layer.querySelectorAll('button,input,select')].filter(n=>n.getClientRects().length);if(!items.length)return;const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+  function syncHeight(){document.documentElement.style.setProperty('--app-h',(visualViewport?.height||innerHeight)+'px')}visualViewport?.addEventListener('resize',syncHeight);addEventListener('resize',syncHeight);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyAppearance);syncHeight();render();
+  if(window.__DSH_V2_TEST__)window.__DSH_V2__={state,devices,sessions,go,openDevice,openSession};
+})();
+</script>
+</body>
+</html>

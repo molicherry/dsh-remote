@@ -1,0 +1,44 @@
+{
+  "name": "dsh-remote",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "远程访问 / Remote Access: 把 dsh 桌面端暴露到 ip:端口，先过一道密码门才能用 —— 同一台机器上的 DSH web 仍只监听 127.0.0.1，网关自己顶在 0.0.0.0 上做登录、会话与转发；设置页里开关、改端口、设密码、生成免密链接、看在线会话并强制下线；经网关远控访问时，会话完成产物还能一键下载回本机。",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "locale",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node test/smoke.mjs && node test/host.mjs && node test/client.mjs",
+    "test:smoke": "node test/smoke.mjs",
+    "test:host": "node test/host.mjs",
+    "test:client": "node test/client.mjs"
+  }
+}

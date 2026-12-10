@@ -1,0 +1,23 @@
+# dsh-remote —— 这个组合包只有一行：远程访问网关。
+#
+# 行 id 是 "remote-access-gateway"，不是 "remote-access"：0.2 起 dsh-base 自带一条
+# id 为 remote-access 的行（name: @deepseek-ai/dsh-api-remote-access），它提供 Gateway
+# 的方法级访问控制策略服务 remoteAccess。同 id 的 insert 会覆盖掉那条官方行，于是
+# remoteAccess 服务缺失，api-gateway / session-controller / workspace-controller /
+# api-remotes / schedule / ui-deliverables 全部停在 pending —— 整个 API 层不激活，
+# 前端拿不到会话和模型。换个不冲突的 id，两条行各管各的：官方那行管策略，本行管
+# 0.0.0.0 上的密码门网关。
+#
+# 行 id 也是用户在「设置 → 插件 → 组合包 dsh-remote」里看到并逐条开关的那个
+# 条目，以及浏览器半区注册配置页时用的 slot 键（dsh-remote#remote-access-gateway）
+# 里 # 后面的那一段；lib/client.js 的 ROW_ID 必须与这里一致。
+#
+# config 只当**首次**写入配置文件的种子；之后端口、密码这些一律以设置页
+# （或 $DSH_HOME/plugins/dsh-remote/config.json）里的值为准。
+- insert:
+    - id: remote-access-gateway
+      name: 'dsh-remote'
+      config:
+        port: 19388
+        bindHost: 0.0.0.0
+        enabled: false

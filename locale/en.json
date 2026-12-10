@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Remote access",
+    "description": "Serve dsh on ip:port behind a password gate. The local web stays on 127.0.0.1; the gateway handles sign-in, sessions and forwarding, and the settings page turns it on, changes the port, sets the password, mints keyless links and signs sessions out."
+  }
+}

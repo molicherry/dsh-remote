@@ -1,0 +1,13 @@
+# 依赖与构建产物
+node_modules/
+pnpm-lock.yaml
+*.log
+*.tgz
+.DS_Store
+
+# 本地临时文件
+.tmp/
+_dump-*.txt
+
+# 会话锚点等本机状态（不该入库）
+.dsh/
